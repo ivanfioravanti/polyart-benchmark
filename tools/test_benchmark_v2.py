@@ -2690,13 +2690,25 @@ class MultiSessionArenaTests(unittest.TestCase):
             heroes_dir = run_dir / ".captures" / "heroes"
             heroes_dir.mkdir(parents=True, exist_ok=True)
             Image.new("RGB", (640, 360), (40, 60, 90)).save(heroes_dir / "medieval-castle.png")
-            out_sheet = sheet_mod.render_sheet(
-                stats_path=run_dir / "benchmark-stats.json",
-                heroes_dir=heroes_dir,
-                out_path=run_dir / "contact-sheet.png",
-                width=1920,
-            )
+            drawn_texts = []
+            orig_draw_text = sheet_mod.ImageDraw.ImageDraw.text
+
+            def _capture_text(self_draw, xy, text, *args, **kwargs):
+                drawn_texts.append(str(text))
+                return orig_draw_text(self_draw, xy, text, *args, **kwargs)
+
+            with mock.patch.object(sheet_mod.ImageDraw.ImageDraw, "text", _capture_text):
+                out_sheet = sheet_mod.render_sheet(
+                    stats_path=run_dir / "benchmark-stats.json",
+                    heroes_dir=heroes_dir,
+                    out_path=run_dir / "contact-sheet.png",
+                    width=3840,
+                )
             self.assertTrue(out_sheet.is_file())
+            joined_sheet_text = "\n".join(drawn_texts)
+            self.assertNotIn("internal-secret-v9", joined_sheet_text.lower())
+            self.assertGreaterEqual(drawn_texts.count("Stealth-Alpha"), 2)
+            self.assertTrue(any("STEALTH-ALPHA" in t for t in drawn_texts))
 
             opts = film_mod.scene_opts(stats_obj["scenes"][0], stats_obj, root=run_dir)
             self.assertEqual(opts["model"], "Stealth-Alpha")

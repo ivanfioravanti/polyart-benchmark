@@ -358,7 +358,8 @@ def render_sheet(
     draw.text((MX - 4, 98), bench_title, font=title_font, fill=WHITE)
 
     # model line
-    display_model = catalog.resolve_export_model(s, fallback="unknown")
+    export_alias = str(s.get("export_model") or run_cfg.get("export_model") or "").strip()
+    display_model = export_alias or catalog.resolve_export_model(s, fallback="unknown")
     draw.rounded_rectangle((MX, 224, MX + 5, 260), radius=2, fill=accent_gold)
     model_font = fit_font(draw, display_model, lambda sz: font(sz, "bold"), 2200, 37, 22)
     draw.text((MX + 20, 218), display_model, font=model_font, fill=WHITE)
@@ -537,7 +538,7 @@ def render_sheet(
     cx = 2440
     tracked(draw, cx, fy + 30, "RUN COLOPHON", menlo(14), GOLD, 2.6)
     colophon_rows = [
-        ("MODEL", s.get("model", "")),
+        ("MODEL", display_model),
         ("RUN", s.get("run", "")),
         ("HARDWARE", s.get("hardware") or "unspecified"),
         ("CONFIG", f"{n} worlds · {parallel_agents} parallel agents · mode={mode}"),
@@ -586,7 +587,7 @@ def render_sheet(
 
     draw.line((MX, H - 76, W - MX, H - 76), fill=HAIR, width=1)
     tracked(draw, MX, H - 58, bench_title.upper(), menlo(12), (120, 131, 150), 2.4)
-    right_text = f"{W} × {H}  ·  {cols} × {rows}  ·  " + s.get("model", "").upper()
+    right_text = f"{W} × {H}  ·  {cols} × {rows}  ·  " + display_model.upper()
     rf = menlo(12)
     draw.text((W - MX - draw.textlength(right_text, font=rf), H - 58), right_text, font=rf, fill=(120, 131, 150))
 
