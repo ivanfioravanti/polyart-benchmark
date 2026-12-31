@@ -463,7 +463,14 @@ def compile_stats(root=ROOT):
         or track == "bitmap"
         or (n > 0 and all(catalog.is_bitmap_world(w) for w in world_list))
     )
-    run_kind = "graphic" if (is_mix or is_poly) else ("animation" if is_anim else ("iso" if is_iso else ("bitmap" if is_bitmap else "art")))
+    is_custom_open = (not is_mix and not is_poly and not is_anim and not is_iso and not is_bitmap) and (
+        catalog.is_custom_open_world(run_cfg=run_cfg)
+        or (n > 0 and all(catalog.is_custom_open_world(w) for w in world_list))
+    )
+    run_kind = (
+        "graphic" if (is_mix or is_poly)
+        else ("animation" if is_anim else ("iso" if is_iso else ("bitmap" if is_bitmap else ("custom" if is_custom_open else "art"))))
+    )
     bench_name = run_cfg.get("benchmark") or catalog.benchmark_title(n, track=track, kind=run_kind)
     rate_lo = min(per_agent_rates) if per_agent_rates else 0.0
     rate_hi = max(per_agent_rates) if per_agent_rates else 0.0

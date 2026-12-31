@@ -322,8 +322,17 @@ def render_sheet(
             or catalog.is_animation_world(run_cfg=run_cfg)
         )
     )
-    run_track = raw_track or ("mix" if is_mix else ("poly" if is_poly else ("iso" if is_iso else ("bitmap" if is_bitmap else ("animation" if is_anim else "art")))))
-    run_kind = "graphic" if is_graphic_run else ("iso" if is_iso else ("bitmap" if is_bitmap else ("animation" if is_anim else "art")))
+    is_custom_open = (
+        not is_graphic_run
+        and not is_pixel_run
+        and not is_anim
+        and (
+            catalog.is_custom_open_world(run_cfg=s)
+            or catalog.is_custom_open_world(run_cfg=run_cfg)
+        )
+    )
+    run_track = raw_track or ("mix" if is_mix else ("poly" if is_poly else ("iso" if is_iso else ("bitmap" if is_bitmap else ("animation" if is_anim else ("custom" if is_custom_open else "art"))))))
+    run_kind = "graphic" if is_graphic_run else ("iso" if is_iso else ("bitmap" if is_bitmap else ("animation" if is_anim else ("custom" if is_custom_open else "art"))))
     bench_title = s.get("benchmark") or catalog.benchmark_title(n, track=run_track, kind=run_kind)
     eyebrow_study = (
         "AUTONOMOUS ALL-STYLES GRAPHIC MIX"
@@ -332,19 +341,23 @@ def render_sheet(
             "AUTONOMOUS POLY-GRAPHIC STUDY"
             if is_poly
             else (
-                "AUTONOMOUS SIMCITY 2000 ISOMETRIC STUDY"
-                if is_iso
+                "AUTONOMOUS CUSTOM BENCHMARK STUDY"
+                if is_custom_open
                 else (
-                    "AUTONOMOUS HD-2D BITMAP STUDY"
-                    if is_bitmap
-                    else ("AUTONOMOUS VOXEL ANIMATION STUDY" if is_anim else "AUTONOMOUS VOXEL SCENE STUDY")
+                    "AUTONOMOUS SIMCITY 2000 ISOMETRIC STUDY"
+                    if is_iso
+                    else (
+                        "AUTONOMOUS HD-2D BITMAP STUDY"
+                        if is_bitmap
+                        else ("AUTONOMOUS VOXEL ANIMATION STUDY" if is_anim else "AUTONOMOUS VOXEL SCENE STUDY")
+                    )
                 )
             )
         )
     )
 
     # ---------------- header
-    unit_hdr = "SCENARIOS" if is_graphic_run else ("CITIES" if is_iso else "WORLDS")
+    unit_hdr = "SCENARIOS" if (is_graphic_run or is_custom_open) else ("CITIES" if is_iso else "WORLDS")
     tracked(
         draw,
         MX,
@@ -375,7 +388,7 @@ def render_sheet(
     )
     wall_part = f"{totals.get('agent_team_wall_label', '')} agent wall  ·  " if totals.get("agent_team_wall_label") else ""
     sub = (
-        f"run {s.get('run', '')}  ·  {hw}{hyb_part}{n} standalone {'scenarios' if is_graphic_run else ('cities' if is_iso else 'worlds')}  ·  "
+        f"run {s.get('run', '')}  ·  {hw}{hyb_part}{n} standalone {'scenarios' if (is_graphic_run or is_custom_open) else ('cities' if is_iso else 'worlds')}  ·  "
         f"{wall_part}{totals.get('duration_label', '')} end-to-end  ·  {gen}"
     )
     draw.text((MX + 21, 270), fit_text(draw, sub, menlo(17), 2260), font=menlo(17), fill=MUTED)
@@ -388,11 +401,11 @@ def render_sheet(
     )
     parallel_rate = totals.get("parallel_tok_s", 0.0)
     distinct_styles = len({sc.get("style_name") or sc.get("kind") or "art" for sc in scenes})
-    if is_graphic_run:
+    if is_graphic_run or is_custom_open:
         first_stat = (
             ("RENDERED ELEMENTS", f"{totals.get('rendered_voxels', 0):,}", WHITE)
             if totals.get("rendered_voxels", 0) > 0
-            else ("GRAPHIC STYLES", f"{distinct_styles}", WHITE)
+            else (("CUSTOM SCENARIOS", f"{n}", WHITE) if is_custom_open else ("GRAPHIC STYLES", f"{distinct_styles}", WHITE))
         )
     else:
         first_stat = (
@@ -477,9 +490,10 @@ def render_sheet(
 
         sy = cy + (64 if compact else 80)
         scene_errs = scene.get("console_errors", 0) + scene.get("page_errors", 0) + scene.get("browser_errors", 0)
-        count_lab = ("px" if compact else "bitmap px") if is_pixel_run else ("el" if (is_graphic_run and compact) else ("elements" if is_graphic_run else ("vox" if compact else "voxels")))
+        is_element_run = is_graphic_run or is_custom_open
+        count_lab = ("px" if compact else "bitmap px") if is_pixel_run else ("el" if (is_element_run and compact) else ("elements" if is_element_run else ("vox" if compact else "voxels")))
         parts = []
-        if not is_graphic_run or scene.get("rendered_voxels", 0) > 0:
+        if not is_element_run or scene.get("rendered_voxels", 0) > 0:
             parts.append((f"{scene.get('rendered_voxels', 0):,}", WHITE, count_lab))
         parts.append((f"{scene.get('output_tokens', 0):,}", WHITE, "tok" if compact else "output tokens"))
         if scene.get("model_tok_s"):

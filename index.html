@@ -884,14 +884,19 @@
         (runCfg && (runCfg.track === "poly" || runCfg.track === "mix" || runCfg.kind === "graphic" || /poly-graphic|graphic mix/i.test(runCfg.benchmark || ""))) ||
         (run && (run.track === "poly" || run.track === "mix"))
       );
-      const isBitmap = !isPolyOrMix && Boolean(
+      const isCustomOpen = !isPolyOrMix && Boolean(
+        (data && data.kind === "custom") ||
+        (runCfg && runCfg.kind === "custom") ||
+        (run && run.kind === "custom")
+      );
+      const isBitmap = !isPolyOrMix && !isCustomOpen && Boolean(
         (data && (data.kind === "bitmap" || data.track === "bitmap" || data.kind === "iso" || data.track === "iso" || /bitmap|isometric/i.test(data.benchmark || ""))) ||
         (runCfg && (runCfg.kind === "bitmap" || runCfg.track === "bitmap" || runCfg.kind === "iso" || runCfg.track === "iso" || /bitmap|isometric/i.test(runCfg.benchmark || "")))
       );
       window.__GALLERY_IS_BITMAP__ = isBitmap;
-      window.__GALLERY_IS_POLY__ = isPolyOrMix;
+      window.__GALLERY_IS_POLY__ = isPolyOrMix || isCustomOpen;
       const n = activeScenes.length;
-      benchTitle.textContent = (data && data.benchmark) || (isPolyOrMix ? `PolyArt Benchmark (${n} ${n === 1 ? "Scenario" : "Scenarios"})` : (isBitmap ? `HD-2D Bitmap Benchmark (${n} ${n === 1 ? "World" : "Worlds"})` : `${n}-World Voxel Art Benchmark`));
+      benchTitle.textContent = (data && data.benchmark) || (isPolyOrMix ? `PolyArt Benchmark (${n} ${n === 1 ? "Scenario" : "Scenarios"})` : (isCustomOpen ? `Custom Benchmark (${n} ${n === 1 ? "Run" : "Runs"})` : (isBitmap ? `HD-2D Bitmap Benchmark (${n} ${n === 1 ? "World" : "Worlds"})` : `${n}-World Voxel Art Benchmark`)));
       document.title = benchTitle.textContent;
 
       const shownModel = (data && (data.export_model || data.model)) || "";

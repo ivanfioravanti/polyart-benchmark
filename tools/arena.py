@@ -466,7 +466,11 @@ def _summarize_local_run(root, run_dir, source, cat_data=None):
         or (
             "graphic"
             if run_track in ("poly", "mix")
-            else ("iso" if run_track == "iso" else ("bitmap" if run_track == "bitmap" else ("animation" if run_track == "animation" else "art")))
+            else (
+                "custom"
+                if run_track == "custom"
+                else ("iso" if run_track == "iso" else ("bitmap" if run_track == "bitmap" else ("animation" if run_track == "animation" else "art")))
+            )
         )
     )
     if cat_data is None:
@@ -1124,7 +1128,9 @@ def build_hybrid_coordinator_plan_prompt(
         for w in wlist
     )
     kind_l = str(kind or "art").strip().lower()
-    if scratch_target or kind_l == "graphic":
+    if kind_l == "custom":
+        kind_desc = "self-contained single-file HTML custom scenarios (matching whatever rendering stack, medium, and style each prompt specifies)"
+    elif scratch_target or kind_l == "graphic":
         kind_desc = "self-contained single-file HTML multi-stack graphic scenarios (each targeting its own native rendering stack — WebGL2 GLSL, Inline SVG, Canvas 2D, Three.js PBR/Cel/PS1/Voxel, etc.)"
     elif kind_l == "iso":
         grid_n = int(iso_size) if iso_size else 72
@@ -1140,10 +1146,11 @@ def build_hybrid_coordinator_plan_prompt(
         if prompt_style == "creative"
         else " Ensure every checklist element in each world's `prompt.md` is explicitly mapped in its blueprint."
     )
-    code_target = "`<world-id>/index.html`" if (scratch_target or kind_l == "graphic") else "`src/<world-id>.js`"
+    is_html_target = scratch_target or kind_l in ("graphic", "custom")
+    code_target = "`<world-id>/index.html`" if is_html_target else "`src/<world-id>.js`"
     read_step = (
         "1. Read each `<world-id>/prompt.md` carefully (noting each scenario's exact rendering stack & constraints)."
-        if (scratch_target or kind_l == "graphic")
+        if is_html_target
         else "1. Read `docs/SCENE_GUIDE.md` (to know the exact engine API & coordinate conventions) and each `<world-id>/prompt.md`."
     )
     return (
@@ -1168,7 +1175,7 @@ def build_hybrid_coordinator_plan_prompt(
 
 def build_hybrid_coordinator_review_prompt(worlds, kind="art", scratch_target=False):
     wlist = worlds or []
-    code_ref = (lambda wid: f"{wid}/index.html") if (scratch_target or str(kind or "").lower() == "graphic") else (lambda wid: f"src/{wid}.js")
+    code_ref = (lambda wid: f"{wid}/index.html") if (scratch_target or str(kind or "").lower() in ("graphic", "custom")) else (lambda wid: f"src/{wid}.js")
     world_lines = "\n".join(
         f"- `{w['id']}` ({w['title']}): preview `.captures/agents/{w['id']}/hero.jpg` (or `strip.jpg`), verify `.captures/run/verified/{w['id']}.json`, code `{code_ref(w['id'])}`"
         for w in wlist
@@ -1216,8 +1223,9 @@ def build_worker_prompt(
     is_bmp = catalog.is_bitmap_world(world)
     is_iso = catalog.is_iso_world(world)
     is_gfx = catalog.is_graphic_world(world)
+    is_open_custom = catalog.is_custom_open_world(world)
     is_custom = bool(world.get("custom"))
-    use_scratch_file = (mode == "scratch") or bool(scratch_target) or is_gfx
+    use_scratch_file = (mode == "scratch") or bool(scratch_target) or is_gfx or is_open_custom
     target_file = f"{wid}/index.html" if use_scratch_file else f"src/{wid}.js"
     if max_passes:
         pass_note = (
@@ -1316,6 +1324,13 @@ def build_worker_prompt(
                 f"(expose `window.__VOXEL_BENCH__` with `ready: true`, `count`, `shots`, `setShot(index)`, and `setHudVisible(visible)` so multi-angle previews and filming work cleanly). "
                 f"Visually inspect your scene via `python3 tools/preview.py {wid}` (read the compact `.captures/agents/{wid}/strip.jpg` and `hero.jpg` — avoid reading large PNGs like `hero.png`, and do NOT waste turns writing custom screenshot scripts)."
             )
+        elif is_open_custom:
+            extra = (
+                f"Build a completely self-contained single-file HTML scene at `{target_file}` matching the exact style, medium, and rendering stack described in `{wid}/prompt.md`.{hybrid_brief} "
+                f"Expose `window.__VOXEL_BENCH__ = {{ ready: true, count: <element_or_primitive_count>, setHudVisible(v) {{ ... }} }}` "
+                f"(and support `?capture` query param and `H` key to hide HUD overlays so clean screenshots & MP4 filming work smoothly). "
+                f"Visually inspect your scene via `python3 tools/preview.py {wid}` (read the compact `.captures/agents/{wid}/strip.jpg` and `hero.jpg` — avoid reading large PNGs like `hero.png`, and do NOT waste turns writing custom screenshot scripts)."
+            )
         else:
             extra = (
                 f"Build a completely self-contained single-file HTML voxel scene at `{target_file}`.{hybrid_brief} "
@@ -1376,6 +1391,13 @@ def build_worker_prompt(
             f"You are one parallel graphics-author agent in the Poly-Graphic Benchmark, assigned strictly to scenario `{wid}` ({world['title']} · {style_lbl}). "
             f"Read `{wid}/prompt.md` and `AGENTS.md`. {extra}{creative_note}{seed_note}{badge_note} "
             f"Ensure the scene renders cleanly on load at smooth FPS with zero console/page errors, crisp framing, and faithful adherence to the requested rendering stack. "
+            f"Do NOT edit any other world's files, shared engine files, `index.html`, `worlds.json`, or any `prompt.md`.{pass_note}{workflow_note}"
+        )
+    if is_open_custom:
+        return (
+            f"You are one parallel creative-coding agent in the PolyArt Benchmark, assigned strictly to scenario `{wid}` ({world['title']}). "
+            f"Read `{wid}/prompt.md` and `AGENTS.md`. {extra}{creative_note}{seed_note}{badge_note} "
+            f"Ensure the scene renders cleanly on load at smooth FPS with zero console/page errors, crisp framing, and faithful adherence to every detail in `{wid}/prompt.md`. "
             f"Do NOT edit any other world's files, shared engine files, `index.html`, `worlds.json`, or any `prompt.md`.{pass_note}{workflow_note}"
         )
     return (
@@ -2691,7 +2713,7 @@ class ArenaManager:
         self.track = catalog.DEFAULT_TRACK
         self.custom_prompt = ""
         self.custom_title = ""
-        self.custom_kind = "art"
+        self.custom_kind = catalog.DEFAULT_CUSTOM_KIND
         self.iso_size = 72
         self.prompt_style = catalog.DEFAULT_PROMPT_STYLE
         self.sampling = {}
@@ -2798,7 +2820,11 @@ class ArenaManager:
     def _is_scratch_target(self):
         if self.mode == "scratch":
             return True
-        if self.track in ("poly", "mix") or self.custom_kind == "graphic":
+        if self.track in ("poly", "mix") or (self.track == "custom" and self.custom_kind in ("graphic", "custom")):
+            return True
+        if self.custom_kind == "graphic":
+            return True
+        if any(catalog.is_custom_open_world(s.world) or catalog.is_graphic_world(s.world) for s in self.slots if not _is_lead_role(s.role)):
             return True
         if self.run_dir and self.mode == "hybrid" and not (Path(self.run_dir) / "src" / "frame.html").is_file():
             return True
@@ -3028,14 +3054,19 @@ class ArenaManager:
         poly_style = str(params.get("poly_style") or "").strip()
         custom_prompt = str(params.get("custom_prompt") or "").strip()
         custom_title = str(params.get("custom_title") or "").strip()
-        custom_kind = str(
-            params.get("custom_kind")
+        raw_custom_kind = catalog.normalize_kind(params.get("custom_kind"), default="")
+        custom_kind = (
+            raw_custom_kind
             or (
-                "graphic"
-                if track in ("poly", "mix")
-                else ("animation" if track == "animation" else ("iso" if track == "iso" else ("bitmap" if track == "bitmap" else "art")))
+                catalog.DEFAULT_CUSTOM_KIND
+                if track == "custom"
+                else (
+                    "graphic"
+                    if track in ("poly", "mix")
+                    else ("animation" if track == "animation" else ("iso" if track == "iso" else ("bitmap" if track == "bitmap" else "art")))
+                )
             )
-        ).strip().lower()
+        )
         if custom_kind not in catalog.VALID_KINDS:
             raise ValueError(f"Unsupported custom_kind: {custom_kind!r}")
         if track == "custom" and not custom_prompt and not params.get("worlds"):
@@ -3160,7 +3191,11 @@ class ArenaManager:
         elif track == "poly":
             for w in selected:
                 w["kind"] = "graphic"
-        if catalog.is_poly_or_mix_track(track=track, worlds=selected) or (track == "custom" and custom_kind == "graphic"):
+        if (
+            catalog.is_poly_or_mix_track(track=track, worlds=selected)
+            or (track == "custom" and custom_kind in ("graphic", "custom"))
+            or any(catalog.is_custom_open_world(w) for w in selected)
+        ):
             if mode in ("fixed-engine", "studio"):
                 mode = "scratch"
         if len(selected) > MAX_AGENTS:
@@ -5160,11 +5195,16 @@ class ArenaManager:
                 or (re.sub(r"\s+#\d+$", "", re.sub(r"\s+·\s+[^·]+$", "", first_custom_slot.title)) if first_custom_slot else "")
                 or ""
             ).strip()
-            self.custom_kind = str(
+            self.custom_kind = catalog.normalize_kind(
                 run_cfg.get("custom_kind")
                 or run_cfg.get("kind")
-                or (first_custom_slot.kind if first_custom_slot else ("animation" if self.track == "animation" else "art"))
-            ).strip().lower()
+                or (
+                    first_custom_slot.kind
+                    if first_custom_slot
+                    else (catalog.DEFAULT_CUSTOM_KIND if self.track == "custom" else ("animation" if self.track == "animation" else "art"))
+                ),
+                default=catalog.DEFAULT_CUSTOM_KIND if self.track == "custom" else "art",
+            )
             try:
                 self.iso_size = int(run_cfg.get("iso_size") or 72)
             except Exception:
@@ -5661,7 +5701,7 @@ class ArenaHub:
     def list_custom_prompts(self):
         return catalog.load_saved_custom_prompts(self.root)
 
-    def save_custom_prompt(self, prompt_text, *, title="", prompt_id="", kind="art"):
+    def save_custom_prompt(self, prompt_text, *, title="", prompt_id="", kind=catalog.DEFAULT_CUSTOM_KIND):
         with self.lock:
             saved = catalog.save_custom_prompt(
                 prompt_text,
@@ -6861,7 +6901,7 @@ def make_handler(manager, read_only_xr=False):
                         body.get("prompt") or "",
                         title=body.get("title") or "",
                         prompt_id=body.get("id") or "",
-                        kind=body.get("kind") or "art",
+                        kind=body.get("kind") or catalog.DEFAULT_CUSTOM_KIND,
                     )
                     self._send_json(res)
                 except Exception as exc:

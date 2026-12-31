@@ -93,10 +93,11 @@ def build_start_md(
     n = len(world_list)
     is_mix = track == "mix"
     is_poly = track == "poly" or run_kind == "graphic"
-    is_bitmap = (not is_mix and not is_poly) and (run_kind == "bitmap" or track == "bitmap")
-    is_iso = (not is_mix and not is_poly) and (run_kind == "iso" or track == "iso")
-    is_anim = (not is_mix and not is_poly) and (run_kind == "animation" or track == "animation")
-    is_scratch_target = mode == "scratch" or is_mix or is_poly
+    is_custom_open = (not is_mix and not is_poly) and (run_kind == "custom")
+    is_bitmap = (not is_mix and not is_poly and not is_custom_open) and (run_kind == "bitmap" or track == "bitmap")
+    is_iso = (not is_mix and not is_poly and not is_custom_open) and (run_kind == "iso" or track == "iso")
+    is_anim = (not is_mix and not is_poly and not is_custom_open) and (run_kind == "animation" or track == "animation")
+    is_scratch_target = mode == "scratch" or is_mix or is_poly or is_custom_open
     bench_heading = (
         f"Fresh {n}-Scenario All-Styles Graphic Mix Benchmark Run"
         if is_mix
@@ -104,12 +105,16 @@ def build_start_md(
             f"Fresh {n}-Scenario Poly-Graphic Multi-Stack Benchmark Run"
             if is_poly
             else (
-                f"Fresh {n}-World Isometric 2D Bitmap (SimCity 2000) Benchmark Run"
-                if is_iso
+                f"Fresh {n}-Scenario Custom Benchmark Run"
+                if is_custom_open
                 else (
-                    f"Fresh {n}-World HD-2D Bitmap Benchmark Run"
-                    if is_bitmap
-                    else (f"Fresh {n}-World Voxel Animation Benchmark Run" if is_anim else f"Fresh {n}-World Voxel Benchmark Run")
+                    f"Fresh {n}-World Isometric 2D Bitmap (SimCity 2000) Benchmark Run"
+                    if is_iso
+                    else (
+                        f"Fresh {n}-World HD-2D Bitmap Benchmark Run"
+                        if is_bitmap
+                        else (f"Fresh {n}-World Voxel Animation Benchmark Run" if is_anim else f"Fresh {n}-World Voxel Benchmark Run")
+                    )
                 )
             )
         )
@@ -238,7 +243,7 @@ def prepare(
     track=catalog.DEFAULT_TRACK,
     custom_prompt="",
     custom_title="",
-    custom_kind="art",
+    custom_kind=catalog.DEFAULT_CUSTOM_KIND,
     iso_size=None,
     coordinator_model="",
     coordinator_backend="",
@@ -258,7 +263,7 @@ def prepare(
     track = (track or catalog.DEFAULT_TRACK).strip().lower()
     if track not in catalog.VALID_TRACKS:
         raise ValueError(f"Track must be one of {catalog.VALID_TRACKS}, got {track!r}")
-    custom_kind = (custom_kind or "art").strip().lower()
+    custom_kind = catalog.normalize_kind(custom_kind, default=catalog.DEFAULT_CUSTOM_KIND)
     if custom_kind not in catalog.VALID_KINDS:
         raise ValueError(f"Custom kind must be one of {catalog.VALID_KINDS}, got {custom_kind!r}")
 
@@ -340,12 +345,21 @@ def prepare(
             or (n > 0 and all(catalog.is_graphic_world(w) for w in selected))
         )
     )
-    is_scratch_only = is_mix_run or is_poly_run or ("graphic" in distinct_kinds)
+    is_custom_open_run = (
+        not is_mix_run
+        and not is_poly_run
+        and (
+            (track == "custom" and custom_kind == "custom")
+            or (n > 0 and all(catalog.is_custom_open_world(w) for w in selected))
+        )
+    )
+    is_scratch_only = is_mix_run or is_poly_run or is_custom_open_run or ("graphic" in distinct_kinds) or ("custom" in distinct_kinds)
     if is_scratch_only and mode in ("fixed-engine", "studio"):
         mode = "scratch"
     is_anim_run = (
         not is_mix_run
         and not is_poly_run
+        and not is_custom_open_run
         and (
             track == "animation"
             or (track == "custom" and custom_kind == "animation")
@@ -355,6 +369,7 @@ def prepare(
     is_iso_run = (
         not is_mix_run
         and not is_poly_run
+        and not is_custom_open_run
         and not is_anim_run
         and (
             track == "iso"
@@ -365,6 +380,7 @@ def prepare(
     is_bitmap_run = (
         not is_mix_run
         and not is_poly_run
+        and not is_custom_open_run
         and not is_anim_run
         and not is_iso_run
         and (
@@ -382,9 +398,12 @@ def prepare(
     elif is_poly_run:
         for w in selected:
             w["kind"] = "graphic"
+    elif is_custom_open_run:
+        for w in selected:
+            w["kind"] = "custom"
     run_kind = (
         "graphic" if (is_poly_run or is_mix_run)
-        else ("animation" if is_anim_run else ("iso" if is_iso_run else ("bitmap" if is_bitmap_run else "art")))
+        else ("custom" if is_custom_open_run else ("animation" if is_anim_run else ("iso" if is_iso_run else ("bitmap" if is_bitmap_run else "art"))))
     )
     if not clean_custom_prompt and any(w.get("custom") for w in selected):
         track = "custom"
@@ -555,7 +574,7 @@ def prepare(
                     "title": w["title"],
                     "variant": w.get("variant"),
                     "seed": w.get("seed"),
-                    "kind": w.get("kind") if w.get("kind") in ("art", "animation", "bitmap", "iso", "graphic") and (is_mix_run or w.get("kind") != "art") else None,
+                    "kind": w.get("kind") if w.get("kind") in catalog.VALID_KINDS and (is_mix_run or w.get("kind") != "art") else None,
                     "style_id": w.get("style_id"),
                     "style_name": w.get("style_name"),
                     "render_stack": w.get("render_stack"),
@@ -656,9 +675,9 @@ def main():
     parser.add_argument("--custom-title", default="", help="Optional display title for a --custom-prompt run")
     parser.add_argument(
         "--custom-kind",
-        choices=catalog.VALID_KINDS,
-        default="art",
-        help="Scene kind for --custom-prompt: art, animation, bitmap, iso, or graphic (self-contained multi-stack HTML)",
+        choices=tuple(catalog.VALID_KINDS) + ("none",),
+        default=catalog.DEFAULT_CUSTOM_KIND,
+        help="Scene kind for --custom-prompt: custom / none (default; style comes from prompt, standalone HTML), art, animation, bitmap, iso, or graphic",
     )
     parser.add_argument("--dest", default=None, help="Optional parent directory instead of runs/")
     args = parser.parse_args()

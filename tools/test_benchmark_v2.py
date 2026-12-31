@@ -824,6 +824,14 @@ class CreativePromptStyleTests(unittest.TestCase):
         self.assertEqual(mg["thinking"], "xhigh")
         self.assertEqual(mg["effort"], "xhigh")
 
+        nc = catalog.resolve_model_defaults("NemoChonk-Nano")
+        self.assertEqual(nc["id"], "nemochonk")
+        self.assertEqual(nc["temperature"], 0.7)
+        self.assertEqual(nc["top_p"], 0.95)
+        self.assertEqual(nc["thinking"], "high")
+        self.assertEqual(nc["effort"], "high")
+        self.assertEqual(catalog.resolve_model_defaults("NemoChonk-Nano-95B-A7B-Preview")["id"], "nemochonk")
+
         fb = catalog.resolve_model_defaults("some-custom-local-llm")
         self.assertGreater(fb["temperature"], 0.0)
         self.assertEqual(fb["top_p"], 0.95)
@@ -4714,6 +4722,126 @@ window.__POLY_BENCH__ = { ready: true, count: 42, style: 'isometric_vector_svg',
         readme_txt = (catalog.ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("beamster", readme_txt)
         self.assertIn("beamivalice/poly-graphic-bench", readme_txt)
+
+    def test_custom_mode_defaults_to_custom_none_kind(self):
+        import film
+        import judge
+        import sheet
+        import stats as stats_mod
+        from PIL import Image
+
+        # 1. Catalog supports "custom" default kind and normalizes "none" -> "custom"
+        self.assertIn("custom", catalog.VALID_KINDS)
+        self.assertEqual(catalog.DEFAULT_CUSTOM_KIND, "custom")
+        self.assertEqual(catalog.normalize_kind("none"), "custom")
+        self.assertEqual(catalog.normalize_kind("", default="custom"), "custom")
+
+        w = catalog.make_custom_world("Build an interactive WebGL2 raymarched nebula with orbiting dust.")
+        self.assertEqual(w["kind"], "custom")
+        self.assertTrue(catalog.is_custom_open_world(w))
+        self.assertNotIn("Voxel", w["prompt_heading"])
+
+        # 2. prepare_run defaults to custom kind, coerces fixed-engine -> scratch, and keeps prompts neutral
+        with tempfile.TemporaryDirectory() as td:
+            tmp_root = Path(td)
+            prompt_txt = "Build a generative inline SVG Japanese woodblock wave with animated foam."
+            dest = prepare_run.prepare(
+                "custom-open-2",
+                "TestModel",
+                worlds_count=2,
+                parallel=2,
+                mode="fixed-engine",
+                track="custom",
+                custom_prompt=prompt_txt,
+                custom_title="Woodblock Wave",
+                dest_root=tmp_root,
+            )
+            cfg = catalog.load_run_config(dest)
+            self.assertEqual(cfg["track"], "custom")
+            self.assertEqual(cfg["kind"], "custom")
+            self.assertEqual(cfg["mode"], "scratch")
+            self.assertEqual(cfg["benchmark"], "Custom Benchmark (2 Runs)")
+            self.assertFalse((dest / "src" / "engine.js").exists())
+            pmd = (dest / "woodblock-wave-1" / "prompt.md").read_text(encoding="utf-8")
+            self.assertIn(prompt_txt, pmd)
+            self.assertNotIn("Voxel", pmd)
+
+            # Explicit "none" alias normalizes identically to "custom"
+            dest_none = prepare_run.prepare(
+                "custom-none-1",
+                "TestModel",
+                worlds_count=1,
+                parallel=1,
+                mode="fixed-engine",
+                track="custom",
+                custom_prompt=prompt_txt,
+                custom_kind="none",
+                dest_root=tmp_root,
+            )
+            cfg_none = catalog.load_run_config(dest_none)
+            self.assertEqual(cfg_none["kind"], "custom")
+            self.assertEqual(cfg_none["mode"], "scratch")
+
+            # Judge tags stay cleanly ["Custom", "<title>"] without forcing "Voxel Art"
+            cat = catalog.load_catalog(catalog.ROOT)
+            track_key, tags = judge._extract_run_tags({}, cfg, cfg["worlds"], cat, run_dir=dest)
+            self.assertEqual(track_key, "custom")
+            self.assertEqual(tags, ["Custom", "Woodblock Wave"])
+            self.assertNotIn("Voxel Art", tags)
+
+            # Stats, film opts, and sheet render cleanly with custom kind
+            hero_dir = dest / ".captures" / "heroes"
+            hero_dir.mkdir(parents=True, exist_ok=True)
+            for wid in cfg["worlds"]:
+                Image.new("RGB", (320, 180), (40, 65, 110)).save(hero_dir / f"{wid}.png")
+            st = stats_mod.compile_stats(dest)
+            self.assertEqual(st["track"], "custom")
+            self.assertEqual(st["benchmark"], "Custom Benchmark (2 Runs)")
+            opts = film.scene_opts(st["scenes"][0], st, root=dest)
+            self.assertTrue(opts["isCustom"])
+            self.assertEqual(opts["kind"], "custom")
+            out_sheet = sheet.render_sheet(
+                stats_path=dest / "benchmark-stats.json",
+                heroes_dir=hero_dir,
+                out_path=dest / "contact-sheet.png",
+            )
+            self.assertTrue(out_sheet.is_file())
+
+        # 3. Worker & Hybrid Coordinator prompts do not force voxel wording for kind="custom"
+        w_prompt = arena.build_worker_prompt(w, "scratch", model="TestModel")
+        self.assertIn("index.html", w_prompt)
+        self.assertNotIn("Voxel Art Benchmark", w_prompt)
+        self.assertNotIn("voxel scene", w_prompt)
+        coord_prompt = arena.build_hybrid_coordinator_plan_prompt([w], kind="custom", scratch_target=True)
+        self.assertIn("<world-id>/index.html", coord_prompt)
+        self.assertNotIn("Voxel Art 3D diorama", coord_prompt)
+
+        # 4. ArenaManager defaults custom runs to custom_kind="custom" and coerces fixed-engine -> scratch
+        mgr = arena.ArenaManager(root=catalog.ROOT)
+        try:
+            self.assertEqual(mgr.custom_kind, "custom")
+            snap = mgr.start_run({
+                "count": 2,
+                "parallel": 2,
+                "backend": "demo",
+                "mode": "fixed-engine",
+                "track": "custom",
+                "custom_prompt": "Create a retro CRT vector oscilloscope.",
+                "custom_title": "CRT Oscilloscope",
+                "model": "Demo Custom",
+            })
+            self.assertEqual(snap["track"], "custom")
+            self.assertEqual(snap["custom_kind"], "custom")
+            self.assertEqual(snap["mode"], "scratch")
+            self.assertTrue(all(a["kind"] == "custom" for a in snap["agents"]))
+        finally:
+            mgr.close()
+
+        # 5. Mission Control UI defaults Kind selector to Custom / None
+        html_txt = arena.ARENA_HTML.read_text(encoding="utf-8")
+        self.assertIn('<option value="custom" selected>Custom / None</option>', html_txt)
+        self.assertIn('<option value="art">Voxel Art</option>', html_txt)
+        self.assertNotIn('<option value="art" selected>Voxel Art</option>', html_txt)
 
 
 if __name__ == "__main__":

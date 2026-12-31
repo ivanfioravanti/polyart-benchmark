@@ -3017,10 +3017,11 @@
 
   <div id="customPromptBar" role="region" aria-label="Custom Prompt Composer">
     <div class="custom-prompt-top">
-      <div class="field" title="Voxel Art uses src/, HD-2D Bitmap uses src-bitmap/, SimCity 2000 Iso uses src-iso/, Voxel Animation uses src-anim/, Poly-Graphic uses self-contained single-file HTML">
+      <div class="field" title="Custom / None lets your prompt specify the style &amp; builds standalone HTML; or pick a built-in kind (Voxel Art uses src/, HD-2D Bitmap uses src-bitmap/, SimCity 2000 Iso uses src-iso/, Voxel Animation uses src-anim/, Poly-Graphic uses multi-stack HTML)">
         <label for="customKindSelect">Kind</label>
         <select id="customKindSelect">
-          <option value="art" selected>Voxel Art</option>
+          <option value="custom" selected>Custom / None</option>
+          <option value="art">Voxel Art</option>
           <option value="bitmap">HD-2D Bitmap</option>
           <option value="iso">SimCity 2000 Iso</option>
           <option value="graphic">Poly-Graphic (Multi-Stack)</option>
@@ -3043,7 +3044,7 @@
       </div>
     </div>
     <div id="savedCustomPromptsRow" role="region" aria-label="Saved Local Custom Prompts"></div>
-    <textarea id="customPromptInput" rows="2" placeholder="Enter any custom voxel art or voxel animation prompt to run across 1..24 parallel seeds or models..."></textarea>
+    <textarea id="customPromptInput" rows="2" placeholder="Enter any custom prompt (style/stack can be part of the prompt) to run across 1..24 parallel seeds or models..."></textarea>
   </div>
 
   <div id="postprocBar">
@@ -3601,12 +3602,16 @@
       return [...catalogWorlds, ...catalogAnimations, ...catalogIsoWorlds, ...catalogGraphicWorlds, ...savedCustomPrompts];
     }
 
-    function findSavedCustomPrompt(promptText, kind = "art") {
+    function findSavedCustomPrompt(promptText, kind = "custom") {
       const clean = String(promptText || "").trim();
-      const normKind = String(kind || "art").trim().toLowerCase() || "art";
+      const rawKind = String(kind || "custom").trim().toLowerCase();
+      const normKind = (!rawKind || rawKind === "none") ? "custom" : rawKind;
       if (!clean) return null;
       return savedCustomPrompts.find(
-        p => String(p.prompt || "").trim() === clean && (String(p.kind || "art").trim().toLowerCase() || "art") === normKind
+        p => {
+          const pk = String(p.kind || "custom").trim().toLowerCase();
+          return String(p.prompt || "").trim() === clean && ((!pk || pk === "none") ? "custom" : pk) === normKind;
+        }
       ) || null;
     }
 
@@ -3624,8 +3629,8 @@
       const kind = String(
         lastState.custom_kind
         || (customAgent && customAgent.kind)
-        || (lastState.track === "animation" ? "animation" : "art")
-      ).trim().toLowerCase() || "art";
+        || (lastState.track === "custom" ? "custom" : (lastState.track === "animation" ? "animation" : "art"))
+      ).trim().toLowerCase() || "custom";
       const title = String(
         lastState.custom_title
         || (customAgent ? stripVariantSuffix(customAgent.title) : "")
@@ -3639,7 +3644,7 @@
         return {
           prompt: String(agent.prompt || "").trim(),
           title: stripVariantSuffix(agent.title || (lastState && lastState.custom_title) || ""),
-          kind: String(agent.kind || (lastState && lastState.custom_kind) || "art").trim().toLowerCase() || "art",
+          kind: String(agent.kind || (lastState && lastState.custom_kind) || "custom").trim().toLowerCase() || "custom",
         };
       }
       if (lastState && lastState.track === "custom" && String(lastState.custom_prompt || "").trim()) {
@@ -3668,7 +3673,7 @@
       if (!saveCustomPromptBtn) return;
       const prompt = customPromptInput ? customPromptInput.value.trim() : "";
       const title = customTitleInput ? customTitleInput.value.trim() : "";
-      const kind = customKindSelect ? customKindSelect.value : "art";
+      const kind = customKindSelect ? customKindSelect.value : "custom";
       const match = findSavedCustomPrompt(prompt, kind);
       const effTitle = deriveCustomTitle(prompt, title, kind);
       const exactTitle = Boolean(match && match.title === effTitle);
@@ -3753,23 +3758,43 @@
       savedCustomPromptsRow.appendChild(lbl);
 
       const curPrompt = customPromptInput ? customPromptInput.value.trim() : "";
-      const curKind = customKindSelect ? customKindSelect.value : "art";
+      const curKind = customKindSelect ? customKindSelect.value : "custom";
+      const kindLabelMap = {
+        custom: "Custom / None",
+        art: "Voxel Art",
+        bitmap: "HD-2D Bitmap",
+        iso: "SimCity 2000 Iso",
+        graphic: "Poly-Graphic",
+        animation: "Voxel Animation",
+      };
+      const kindIconMap = {
+        custom: "✨",
+        art: "🎨",
+        bitmap: "🖼",
+        iso: "🏙",
+        graphic: "✦",
+        animation: "▶",
+      };
 
       savedCustomPrompts.forEach(item => {
+        const itemKind = String(item.kind || "custom").trim().toLowerCase() || "custom";
         const chip = document.createElement("span");
-        const isActive = curPrompt && String(item.prompt || "").trim() === curPrompt && (item.kind || "art") === curKind;
+        const isActive = curPrompt && String(item.prompt || "").trim() === curPrompt && itemKind === curKind;
         chip.className = `saved-prompt-chip${isActive ? " active" : ""}`;
-        chip.title = `${item.title} (${item.kind === "animation" ? "Animation" : "Voxel Art"})\n${item.prompt}`;
+        chip.title = `${item.title} (${kindLabelMap[itemKind] || "Custom / None"})\n${item.prompt}`;
 
         const loadBtn = document.createElement("button");
         loadBtn.type = "button";
         loadBtn.className = "saved-prompt-load";
-        loadBtn.textContent = `${item.kind === "animation" ? "▶" : (item.kind === "bitmap" ? "🖼" : "🎨")} ${item.title}`;
+        loadBtn.textContent = `${kindIconMap[itemKind] || "✨"} ${item.title}`;
         loadBtn.addEventListener("click", () => {
           if (trackSelect && trackSelect.value !== "custom") {
             trackSelect.value = "custom";
           }
-          if (customKindSelect) customKindSelect.value = item.kind === "animation" ? "animation" : (item.kind === "bitmap" ? "bitmap" : "art");
+          if (customKindSelect) {
+            const validOpt = Array.from(customKindSelect.options).some(o => o.value === itemKind);
+            customKindSelect.value = validOpt ? itemKind : "custom";
+          }
           if (customTitleInput) customTitleInput.value = item.title || "";
           if (customPromptInput) customPromptInput.value = item.prompt || "";
           syncTrackUI({ rebuild: true });
@@ -3808,7 +3833,7 @@
       }
     }
 
-    async function saveCustomPromptToServer({ prompt, title = "", kind = "art", id = "" } = {}) {
+    async function saveCustomPromptToServer({ prompt, title = "", kind = "custom", id = "" } = {}) {
       const cleanPrompt = String(prompt || "").trim();
       if (!cleanPrompt) return null;
       const res = await fetch("/api/custom-prompts/save", {
@@ -3817,7 +3842,7 @@
         body: JSON.stringify({
           prompt: cleanPrompt,
           title: String(title || "").trim(),
-          kind: String(kind || "art").trim().toLowerCase() || "art",
+          kind: String(kind || "custom").trim().toLowerCase() || "custom",
           id: String(id || "").trim(),
         }),
       });
@@ -4118,7 +4143,7 @@
 
       if (track === "custom") {
         const cPrompt = (customPromptInput ? customPromptInput.value : "").trim();
-        const cKind = (customKindSelect ? customKindSelect.value : "art") || "art";
+        const cKind = (customKindSelect ? customKindSelect.value : "custom") || "custom";
         const cTitle = deriveCustomTitle(cPrompt, customTitleInput ? customTitleInput.value : "", cKind);
         const cBaseId = slugifyCustomId(cTitle || cPrompt, cKind === "animation" ? "custom-animation" : "custom-prompt");
         const dupCount = draftSlots.length;
@@ -4142,8 +4167,9 @@
           const availNote = detectedBackends[bk] === false ? " (CLI not on PATH)" : "";
           const modNote = effectiveDraftModelNote(slot, bk);
           const effPart = slot.thinking ? ` · effort: ${slot.thinking}` : "";
+          const kindTag = cKind === "custom" ? "" : ` (${cKind})`;
           const promptPreview = cPrompt
-            ? `// Prompt (${cKind}): "${cPrompt.length > 140 ? cPrompt.slice(0, 137) + "…" : cPrompt}"`
+            ? `// Prompt${kindTag}: "${cPrompt.length > 140 ? cPrompt.slice(0, 137) + "…" : cPrompt}"`
             : "// Enter your custom prompt above to preview and launch";
           const logs = [
             `// Lane ${String(i + 1).padStart(2, "0")} — ${engLabel} CLI${availNote}${modNote}${effPart}`,
@@ -4993,7 +5019,7 @@
                 const savedGroup = document.createElement("optgroup");
                 savedGroup.label = "★ Saved Custom Prompts";
                 savedCustomPrompts.forEach(w => {
-                  const icon = w.kind === "animation" ? "▶" : (w.kind === "iso" ? "🏙" : (w.kind === "bitmap" ? "🖼" : (w.kind === "graphic" ? "✦" : "🎨")));
+                  const icon = w.kind === "animation" ? "▶" : (w.kind === "iso" ? "🏙" : (w.kind === "bitmap" ? "🖼" : (w.kind === "graphic" ? "✦" : (w.kind === "custom" ? "✨" : "🎨"))));
                   savedGroup.appendChild(new Option(`★ ${icon} ${w.title}`, w.id));
                 });
                 groups.push({ key: "saved", el: savedGroup });
@@ -5240,7 +5266,12 @@
         (trackSelect && (trackSelect.value === "bitmap" || trackSelect.value === "iso")) ||
         (trackSelect && trackSelect.value === "custom" && customKindSelect && (customKindSelect.value === "bitmap" || customKindSelect.value === "iso"))
       );
-      const voxPart = a.rendered_voxels > 0 ? ` · ${Number(a.rendered_voxels).toLocaleString()} ${isBmpSession ? "bitmap px" : "voxels"}` : "";
+      const isElemSession = !isBmpSession && Boolean(
+        (lastState && (lastState.track === "poly" || lastState.track === "mix" || lastState.kind === "graphic" || lastState.kind === "custom" || (lastState.track === "custom" && lastState.custom_kind === "custom"))) ||
+        (trackSelect && (trackSelect.value === "poly" || trackSelect.value === "mix")) ||
+        (trackSelect && trackSelect.value === "custom" && customKindSelect && (customKindSelect.value === "graphic" || customKindSelect.value === "custom"))
+      );
+      const voxPart = a.rendered_voxels > 0 ? ` · ${Number(a.rendered_voxels).toLocaleString()} ${isBmpSession ? "bitmap px" : (isElemSession ? "elements" : "voxels")}` : "";
       const ratePart = a.tok_s > 0 ? `${a.tok_s.toFixed(1)} tok/s` : (a.model_tok_s > 0 ? `${a.model_tok_s.toFixed(1)} tok/s` : "0.0 tok/s");
       const runId = (lastState && lastState.run_id) ? ` · run ${lastState.run_id}` : "";
       const wallPart = a.elapsed_s != null ? ` · ${fmtWall(a.elapsed_s)}` : "";
@@ -5265,7 +5296,12 @@
             (lastState && (lastState.track === "bitmap" || lastState.kind === "bitmap" || lastState.track === "iso" || lastState.kind === "iso")) ||
             (trackSelect && (trackSelect.value === "bitmap" || trackSelect.value === "iso"))
           );
-          node.rate.textContent = `${fmtTok(a.rendered_voxels)} ${isBmp ? "px" : "vox"}`;
+          const isElem = !isBmp && Boolean(
+            (lastState && (lastState.track === "poly" || lastState.track === "mix" || lastState.kind === "graphic" || lastState.kind === "custom" || (lastState.track === "custom" && lastState.custom_kind === "custom"))) ||
+            (trackSelect && (trackSelect.value === "poly" || trackSelect.value === "mix")) ||
+            (trackSelect && trackSelect.value === "custom" && customKindSelect && (customKindSelect.value === "graphic" || customKindSelect.value === "custom"))
+          );
+          node.rate.textContent = `${fmtTok(a.rendered_voxels)} ${isBmp ? "px" : (isElem ? "el" : "vox")}`;
         } else {
           node.rate.textContent = `${(a.tok_s || 0).toFixed(1)} t/s`;
         }
@@ -5598,7 +5634,7 @@
         isoSize: isoSizeSelect ? isoSizeSelect.value : "72",
         customPrompt: customPromptInput ? customPromptInput.value : "",
         customTitle: customTitleInput ? customTitleInput.value : "",
-        customKind: customKindSelect ? customKindSelect.value : "art",
+        customKind: customKindSelect ? customKindSelect.value : "custom",
         promptStyle: promptStyleSelect.value,
         model: modelInput.value,
         exportModel: exportModelInput.value,
@@ -5656,7 +5692,7 @@
         }
         if (customPromptInput) customPromptInput.value = saved.customPrompt || "";
         if (customTitleInput) customTitleInput.value = saved.customTitle || "";
-        if (customKindSelect) customKindSelect.value = saved.customKind || "art";
+        if (customKindSelect) customKindSelect.value = saved.customKind || "custom";
         if (saved.promptStyle) promptStyleSelect.value = saved.promptStyle;
         hardwareInput.value = saved.hardware || "";
         runNameInput.value = saved.runName || "";
@@ -5741,7 +5777,10 @@
       }
       if (customPromptInput) customPromptInput.value = st.custom_prompt || "";
       if (customTitleInput) customTitleInput.value = st.custom_title || "";
-      if (customKindSelect) customKindSelect.value = st.custom_kind || (st.track === "animation" ? "animation" : (st.track === "bitmap" ? "bitmap" : "art"));
+      if (customKindSelect) {
+        const stKind = (st.track === "custom" && st.custom_kind) ? st.custom_kind : "custom";
+        customKindSelect.value = Array.from(customKindSelect.options).some(o => o.value === stKind) ? stKind : "custom";
+      }
       if (st.prompt_style) promptStyleSelect.value = st.prompt_style;
       hardwareInput.value = st.hardware || "";
       runNameInput.value = "";
@@ -6543,8 +6582,9 @@
           (trackSelect && trackSelect.value === "custom" && customKindSelect && customKindSelect.value === "bitmap")
         );
         const isPolyShot = Boolean(
-          (lastState && (lastState.track === "poly" || lastState.track === "mix" || lastState.kind === "graphic")) ||
-          (trackSelect && (trackSelect.value === "poly" || trackSelect.value === "mix"))
+          (lastState && (lastState.track === "poly" || lastState.track === "mix" || lastState.kind === "graphic" || lastState.kind === "custom" || (lastState.track === "custom" && lastState.custom_kind === "custom"))) ||
+          (trackSelect && (trackSelect.value === "poly" || trackSelect.value === "mix")) ||
+          (trackSelect && trackSelect.value === "custom" && customKindSelect && (customKindSelect.value === "graphic" || customKindSelect.value === "custom"))
         );
         metaBits.push(isPolyShot ? "PolyArt Benchmark" : (isIsoShot ? "SimCity 2000 Isometric Benchmark" : (isBitmapShot ? "HD-2D Bitmap Benchmark" : "Voxel Art Benchmark")));
         if (metaBits.length) {
@@ -6557,7 +6597,7 @@
 
         // Right block: Per-world telemetry KPI columns (only populate available stats)
         const kpis = [];
-        if (liveVoxels > 0) kpis.push({ label: isBitmapShot ? "BITMAP PX" : "VOXELS", val: liveVoxels.toLocaleString(), color: "#7dd3fc" });
+        if (liveVoxels > 0) kpis.push({ label: isBitmapShot ? "BITMAP PX" : (isPolyShot ? "ELEMENTS" : "VOXELS"), val: liveVoxels.toLocaleString(), color: "#7dd3fc" });
         if (outTokens > 0) kpis.push({ label: "OUTPUT TOKENS", val: outTokens.toLocaleString(), color: "#f1f5f9" });
         if (decodeRate > 0) kpis.push({ label: "DECODE", val: `${decodeRate.toFixed(1)} t/s`, color: "#f5cd7e" });
         if (prefillRate > 0) kpis.push({ label: "PREFILL", val: fmtPrefillRate(prefillRate), color: "#c4b5fd" });
@@ -6972,7 +7012,7 @@
 
     function syncTrackUI({ rebuild = true, adjustCount = false } = {}) {
       const track = trackSelect ? trackSelect.value : "art";
-      const isScratchOnlyTrack = track === "poly" || track === "mix" || (track === "custom" && customKindSelect && customKindSelect.value === "graphic");
+      const isScratchOnlyTrack = track === "poly" || track === "mix" || (track === "custom" && customKindSelect && (customKindSelect.value === "graphic" || customKindSelect.value === "custom"));
       if (customPromptBar) {
         customPromptBar.classList.toggle("open", track === "custom");
       }
@@ -7033,6 +7073,7 @@
       const track = trackSelect ? trackSelect.value : "art";
       const isMixTrack = track === "mix";
       const isPolyTrack = track === "poly" || (track === "custom" && customKindSelect && customKindSelect.value === "graphic");
+      const isOpenCustomTrack = track === "custom" && customKindSelect && customKindSelect.value === "custom";
       const isAnimTrack = track === "animation" || (track === "custom" && customKindSelect && customKindSelect.value === "animation");
       const isIsoTrack = track === "iso" || (track === "custom" && customKindSelect && customKindSelect.value === "iso");
       const isBitmapTrack = track === "bitmap" || (track === "custom" && customKindSelect && customKindSelect.value === "bitmap");
@@ -7050,6 +7091,10 @@
         modeHintText.textContent = m === "hybrid"
           ? "Hybrid AI (Coordinator plans per-stack blueprints & reviews previews; workers author self-contained single-file HTML for each graphic style)."
           : "Self-contained single-file HTML per scenario — each pane uses its native rendering stack (WebGL2 GLSL, Inline SVG, Canvas 2D, Three.js PBR/Cel/PS1/Voxel).";
+      } else if (isOpenCustomTrack) {
+        modeHintText.textContent = m === "hybrid"
+          ? "Hybrid AI (Coordinator plans blueprints from your custom prompt & reviews previews; workers build self-contained single-file HTML)."
+          : "Self-contained single-file HTML per copy — your prompt controls the style & rendering stack (or pick a specific Kind to use a built-in engine).";
       } else if (m === "fixed-engine" && isAnimTrack) {
         modeHintText.textContent = "Locked animation reference engine (src-anim/); agents author animated scene JS at t=0 with motion verification.";
       } else if (m === "fixed-engine" && isIsoTrack) {
@@ -7060,8 +7105,8 @@
         modeHintText.textContent = MODE_DESCRIPTIONS[m] || "";
       }
       if (track === "custom") {
-        const ck = customKindSelect ? customKindSelect.value : "art";
-        promptHintBadge.textContent = ck === "graphic" ? "custom graphic" : (ck === "animation" ? "custom animation" : (ck === "iso" ? "custom iso" : (ck === "bitmap" ? "custom bitmap" : "custom prompt")));
+        const ck = customKindSelect ? customKindSelect.value : "custom";
+        promptHintBadge.textContent = ck === "graphic" ? "custom graphic" : (ck === "animation" ? "custom animation" : (ck === "iso" ? "custom iso" : (ck === "bitmap" ? "custom bitmap" : (ck === "art" ? "custom voxel" : "custom prompt"))));
         promptHintText.textContent = "Your custom prompt runs across 1..N seeded copies using the full benchmark & verification pipeline.";
       } else if (track === "mix") {
         promptHintBadge.textContent = `All-Styles Mix · ${p}`;
@@ -7224,7 +7269,7 @@
       const track = trackSelect ? trackSelect.value : "art";
       const customPrompt = customPromptInput ? customPromptInput.value.trim() : "";
       const customTitle = customTitleInput ? customTitleInput.value.trim() : "";
-      const customKind = customKindSelect ? customKindSelect.value : "art";
+      const customKind = customKindSelect ? customKindSelect.value : "custom";
       if (track === "custom" && !customPrompt) {
         alert("Enter a custom prompt first before launching.");
         if (customPromptInput) customPromptInput.focus();
@@ -7886,7 +7931,7 @@
         saveCustomPromptBtn.addEventListener("click", async () => {
           const prompt = customPromptInput ? customPromptInput.value.trim() : "";
           const title = customTitleInput ? customTitleInput.value.trim() : "";
-          const kind = customKindSelect ? customKindSelect.value : "art";
+          const kind = customKindSelect ? customKindSelect.value : "custom";
           if (!prompt) return;
           const prevDisabled = saveCustomPromptBtn.disabled;
           saveCustomPromptBtn.disabled = true;
@@ -8179,8 +8224,9 @@
       if (cfg.state && cfg.state.custom_title && customTitleInput) {
         customTitleInput.value = cfg.state.custom_title;
       }
-      if (cfg.state && cfg.state.custom_kind && customKindSelect) {
-        customKindSelect.value = cfg.state.custom_kind;
+      if (customKindSelect) {
+        const initKind = (cfg.state && cfg.state.track === "custom" && cfg.state.custom_kind) ? cfg.state.custom_kind : "custom";
+        customKindSelect.value = Array.from(customKindSelect.options).some(o => o.value === initKind) ? initKind : "custom";
       }
       if (cfg.state && cfg.state.prompt_style) {
         promptStyleSelect.value = cfg.state.prompt_style;
@@ -8370,7 +8416,7 @@
             <div class="run-card-id-row">
               <span class="run-card-id" title="Click to copy Run ID (${escHtml(r.path)})">${escHtml(r.run_id)}</span>
               <span class="run-tag mode-${escHtml(r.mode)}">${escHtml(r.mode)}</span>
-              ${r.track === "mix" ? `<span class="run-tag" style="color:#f5d0fe;border-color:rgba(192,132,252,0.5);background:rgba(168,85,247,0.16)">All-Styles Mix</span>` : ((r.track === "poly" || r.kind === "graphic") ? `<span class="run-tag" style="color:#fbcfe8;border-color:rgba(244,114,182,0.45);background:rgba(244,114,182,0.14)">Poly-Graphic</span>` : ((r.kind === "iso" || r.track === "iso") ? `<span class="run-tag" style="color:#6ee7b7;border-color:rgba(110,231,183,0.4);background:rgba(16,185,129,0.12)">SimCity 2000 iso</span>` : ((r.kind === "bitmap" || r.track === "bitmap") ? `<span class="run-tag" style="color:#7dd3fc;border-color:rgba(125,211,252,0.4);background:rgba(56,189,248,0.12)">HD-2D bitmap</span>` : "")))}
+              ${r.track === "mix" ? `<span class="run-tag" style="color:#f5d0fe;border-color:rgba(192,132,252,0.5);background:rgba(168,85,247,0.16)">All-Styles Mix</span>` : ((r.track === "poly" || r.kind === "graphic") ? `<span class="run-tag" style="color:#fbcfe8;border-color:rgba(244,114,182,0.45);background:rgba(244,114,182,0.14)">Poly-Graphic</span>` : ((r.kind === "iso" || r.track === "iso") ? `<span class="run-tag" style="color:#6ee7b7;border-color:rgba(110,231,183,0.4);background:rgba(16,185,129,0.12)">SimCity 2000 iso</span>` : ((r.kind === "bitmap" || r.track === "bitmap") ? `<span class="run-tag" style="color:#7dd3fc;border-color:rgba(125,211,252,0.4);background:rgba(56,189,248,0.12)">HD-2D bitmap</span>` : ((r.kind === "custom" || r.track === "custom") ? `<span class="run-tag" style="color:#fde68a;border-color:rgba(245,205,126,0.45);background:rgba(245,205,126,0.12)">Custom</span>` : ""))))}
               <span class="run-tag">${escHtml(r.prompt_style || "creative")}</span>
               ${r.source === "examples" ? `<span class="run-tag src-example">example</span>` : ""}
               ${r.effort ? `<span class="run-tag">${escHtml(r.effort)}</span>` : ""}
@@ -8386,7 +8432,7 @@
           <div class="run-card-meta">
             <span><strong>${escHtml(r.model)}</strong>${r.export_model ? ` <span class="run-tag mode-studio" title="Exported images &amp; videos use this stealth alias">export: ${escHtml(r.export_model)}</span>` : ""}${r.hardware ? ` · ${escHtml(r.hardware)}` : ""}</span>
             <span class="${builtCls}"><strong>${r.built_count}/${r.world_count}</strong> worlds</span>
-            ${r.rendered_voxels > 0 ? `<span><strong>${Number(r.rendered_voxels).toLocaleString()}</strong> ${(r.kind === "bitmap" || r.track === "bitmap" || r.kind === "iso" || r.track === "iso") ? "bitmap px" : "voxels"}</span>` : ""}
+            ${r.rendered_voxels > 0 ? `<span><strong>${Number(r.rendered_voxels).toLocaleString()}</strong> ${(r.kind === "bitmap" || r.track === "bitmap" || r.kind === "iso" || r.track === "iso") ? "bitmap px" : ((r.kind === "graphic" || r.kind === "custom" || r.track === "poly" || r.track === "mix") ? "elements" : "voxels")}</span>` : ""}
             ${r.output_tokens > 0 ? `<span><strong>${Number(r.output_tokens).toLocaleString()}</strong> tok</span>` : ""}
             ${r.parallel_tok_s > 0 ? `<span><strong>${Number(r.parallel_tok_s).toFixed(1)}</strong> tok/s</span>` : ""}
             ${r.prefill_tok_s > 0 ? `<span>pf <strong>${fmtCompactTokS(r.prefill_tok_s)}</strong> t/s</span>` : ""}

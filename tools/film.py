@@ -165,12 +165,16 @@ def _run_track_kind(stats, root=ROOT):
     if catalog.is_animation_world(run_cfg=stats):
         track = raw_track or "animation"
         return track if track in catalog.VALID_TRACKS else "animation", "animation"
+    if catalog.is_custom_open_world(run_cfg=stats):
+        return raw_track or "custom", "custom"
     try:
         run_cfg = catalog.load_run_config(root)
         if catalog.is_graphic_world(run_cfg=run_cfg):
             return str(run_cfg.get("track") or "poly"), "graphic"
         if catalog.is_animation_world(run_cfg=run_cfg):
             return str(run_cfg.get("track") or "animation"), "animation"
+        if catalog.is_custom_open_world(run_cfg=run_cfg):
+            return str(run_cfg.get("track") or "custom"), "custom"
     except Exception:
         pass
     return raw_track or catalog.DEFAULT_TRACK, "art"
@@ -187,16 +191,17 @@ def scene_opts(scene, stats, mode="scene", seg=0, timing=None, root=ROOT):
     track, run_kind = _run_track_kind(stats, root=root)
     is_mix = track == "mix"
     is_poly = track == "poly" or run_kind == "graphic"
+    is_custom_open = (not is_mix and not is_poly) and run_kind == "custom"
     is_iso = run_kind == "iso"
     is_bitmap = run_kind == "bitmap"
     style_tag = str(scene.get("style_name") or cat_world.get("style_name") or "").strip().upper()
     default_tag = (
         style_tag or ("ALL-STYLES MIX" if is_mix else "POLY-GRAPHIC")
         if (is_mix or is_poly)
-        else ("SIMCITY 2000 ISO" if is_iso else ("HD-2D BITMAP" if is_bitmap else "VOXEL STUDY"))
+        else ("CUSTOM PROMPT" if is_custom_open else ("SIMCITY 2000 ISO" if is_iso else ("HD-2D BITMAP" if is_bitmap else "VOXEL STUDY")))
     )
     raw_tag = style_tag or tags.get(scene["id"], default_tag)
-    if (is_iso or is_bitmap or is_poly or is_mix) and raw_tag.upper() == "VOXEL STUDY":
+    if (is_iso or is_bitmap or is_poly or is_mix or is_custom_open) and raw_tag.upper() == "VOXEL STUDY":
         raw_tag = default_tag
     bench_title = stats.get("benchmark") or catalog.benchmark_title(total_worlds, track=track, kind=run_kind)
     if is_iso:
@@ -209,6 +214,7 @@ def scene_opts(scene, stats, mode="scene", seg=0, timing=None, root=ROOT):
         "benchmarkTitle": bench_title,
         "isMix": is_mix,
         "isPoly": is_poly,
+        "isCustom": is_custom_open,
         "isIso": is_iso,
         "isBitmap": is_bitmap,
         "track": track,

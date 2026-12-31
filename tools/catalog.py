@@ -19,7 +19,18 @@ VALID_PROMPT_STYLES = ("creative", "standard")
 DEFAULT_PROMPT_STYLE = "creative"
 VALID_TRACKS = ("art", "animation", "bitmap", "iso", "poly", "mix", "custom")
 DEFAULT_TRACK = "art"
-VALID_KINDS = ("art", "animation", "bitmap", "iso", "graphic")
+VALID_KINDS = ("custom", "art", "animation", "bitmap", "iso", "graphic")
+DEFAULT_CUSTOM_KIND = "custom"
+
+
+def normalize_kind(kind, default="art"):
+    """Normalize a scene kind string, mapping 'none' or empty to default."""
+    raw = str(kind or "").strip().lower()
+    if raw == "none":
+        return DEFAULT_CUSTOM_KIND
+    if not raw:
+        return default
+    return raw
 
 # Author-recommended sampling & reasoning defaults for known model families.
 # Avoids temp=0 greedy collapse/loops on creative & reasoning voxel workloads.
@@ -101,6 +112,17 @@ MODEL_SAMPLING_DEFAULTS = [
         "effort": "xhigh",
         "note": "Muse Glimmer reasoning default (temp=1.0, top_p=0.95, reasoning effort=xhigh)",
     },
+    {
+        "id": "nemochonk",
+        "label": "NemoChonk",
+        "patterns": ["nemochonk", "nemo-chonk", "nemo chonk"],
+        "temperature": 0.7,
+        "top_p": 0.95,
+        "top_k": None,
+        "thinking": "high",
+        "effort": "high",
+        "note": "NemoChonk reasoning default (temp=0.7, top_p=0.95, reasoning effort=high)",
+    },
 ]
 
 FALLBACK_SAMPLING_DEFAULT = {
@@ -135,12 +157,12 @@ def slugify_prompt_id(text, fallback="custom-prompt"):
     return slug
 
 
-def make_custom_world(prompt_text, *, title="", world_id="", kind="art", index="01"):
+def make_custom_world(prompt_text, *, title="", world_id="", kind=DEFAULT_CUSTOM_KIND, index="01"):
     """Build a synthetic catalog world/scenario entry for an ad-hoc custom prompt."""
     clean_prompt = str(prompt_text or "").strip()
     if not clean_prompt:
         raise ValueError("Custom prompt cannot be empty")
-    norm_kind = str(kind or "art").strip().lower()
+    norm_kind = normalize_kind(kind, default=DEFAULT_CUSTOM_KIND)
     if norm_kind not in VALID_KINDS:
         raise ValueError(f"Kind must be one of {VALID_KINDS}, got {kind!r}")
     clean_title = str(title or "").strip()
@@ -167,11 +189,13 @@ def make_custom_world(prompt_text, *, title="", world_id="", kind="art", index="
     is_bmp = norm_kind == "bitmap"
     is_iso = norm_kind == "iso"
     is_gfx = norm_kind == "graphic"
+    is_open = norm_kind == "custom"
     kind_label = (
         "Voxel Animation" if is_anim
         else ("HD-2D Bitmap" if is_bmp
         else ("SimCity 2000 Iso" if is_iso
-        else ("Poly-Graphic" if is_gfx else "Custom Voxel")))
+        else ("Poly-Graphic" if is_gfx
+        else ("Custom" if is_open else "Custom Voxel"))))
     )
     return {
         "index": str(index).zfill(2),
@@ -236,9 +260,9 @@ def _normalize_saved_prompt_entry(raw, index_num=1):
     prompt_text = str(raw.get("prompt") or raw.get("prompt_creative") or "").strip()
     if not prompt_text:
         return None
-    kind = str(raw.get("kind") or "art").strip().lower()
+    kind = normalize_kind(raw.get("kind"), default=DEFAULT_CUSTOM_KIND)
     if kind not in VALID_KINDS:
-        kind = "art"
+        kind = DEFAULT_CUSTOM_KIND
     entry = make_custom_world(
         prompt_text,
         title=str(raw.get("title") or "").strip(),
@@ -299,7 +323,7 @@ def _write_saved_custom_prompts(entries, root=ROOT):
     os.replace(tmp, path)
 
 
-def save_custom_prompt(prompt_text, *, title="", prompt_id="", kind="art", root=ROOT):
+def save_custom_prompt(prompt_text, *, title="", prompt_id="", kind=DEFAULT_CUSTOM_KIND, root=ROOT):
     """Save (or update) a local custom prompt in custom-prompts.json for future reuse."""
     base = make_custom_world(prompt_text, title=title, world_id=prompt_id, kind=kind, index="C01")
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -616,7 +640,7 @@ def select_worlds(catalog_worlds, count=None, select=None, allow_duplicates=True
                     if item.get(ek):
                         val = str(item[ek]).strip()
                         if ek == "kind":
-                            val = val.lower()
+                            val = normalize_kind(val, default=DEFAULT_CUSTOM_KIND)
                             if val not in VALID_KINDS:
                                 continue
                         extra_fields[ek] = val
@@ -625,7 +649,7 @@ def select_worlds(catalog_worlds, count=None, select=None, allow_duplicates=True
                         item.get("prompt") or item.get("prompt_creative") or "",
                         title=explicit_title or "",
                         world_id=token or "",
-                        kind=item.get("kind") or "art",
+                        kind=item.get("kind") or DEFAULT_CUSTOM_KIND,
                         index=f"{idx + 1:02d}",
                     )
                     token = custom_inline["id"]
@@ -941,6 +965,18 @@ def is_graphic_world(world=None, run_cfg=None):
     return False
 
 
+def is_custom_open_world(world=None, run_cfg=None):
+    """Return True when a world or run uses open Custom / None kind (style defined by prompt)."""
+    if isinstance(world, dict) and str(world.get("kind") or "").strip().lower() == "custom":
+        return True
+    if isinstance(run_cfg, dict):
+        if str(run_cfg.get("kind") or "").strip().lower() == "custom":
+            return True
+        if str(run_cfg.get("track") or "").strip().lower() == "custom" and str(run_cfg.get("custom_kind") or "").strip().lower() in ("custom", "none"):
+            return True
+    return False
+
+
 def is_poly_or_mix_track(track=None, run_cfg=None, worlds=None):
     """Return True when a run uses heterogeneous/multi-stack graphic scenarios (poly or mix)."""
     t = str(track or (run_cfg.get("track") if isinstance(run_cfg, dict) else "") or "").strip().lower()
@@ -1022,6 +1058,8 @@ def prompt_markdown(world, prompt_style=DEFAULT_PROMPT_STYLE):
     elif is_gfx:
         style_lbl = str(world.get("style_name") or "Poly-Graphic").strip()
         default_suffix = f"{style_lbl} Prompt"
+    elif is_custom_open_world(world):
+        default_suffix = "Custom Prompt"
     else:
         default_suffix = "Voxel Art Benchmark Prompt"
     heading = (
@@ -1057,7 +1095,9 @@ def benchmark_title(world_count, track=DEFAULT_TRACK, kind="art"):
         return f"HD-2D Bitmap Benchmark ({world_count} {noun})"
     if t == "custom":
         noun = "Run" if world_count == 1 else "Runs"
-        return f"Custom Voxel Benchmark ({world_count} {noun})"
+        if k == "art":
+            return f"Custom Voxel Benchmark ({world_count} {noun})"
+        return f"Custom Benchmark ({world_count} {noun})"
     return f"{world_count}-World Voxel Art Benchmark"
 
 

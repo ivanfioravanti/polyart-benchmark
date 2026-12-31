@@ -222,14 +222,14 @@ def _extract_run_tags(stats, run_cfg, built_worlds, cat_data, run_dir=None):
         track_label = "Animation"
     else:
         track_key = "custom" if is_custom else "art"
-        track_label = "Voxel Art"
+        track_label = "Custom" if (is_custom and raw_kind in ("custom", "none")) else "Voxel Art"
 
     tags = [track_label]
     if track_key == "iso":
         iso_map_size, _ = _detect_iso_map_sizes(run_dir, run_cfg, raw_worlds)
         if iso_map_size:
             tags.append(iso_map_size)
-    if is_custom:
+    if is_custom and "Custom" not in tags:
         tags.append("Custom")
 
     if track_key in ("poly", "mix"):
