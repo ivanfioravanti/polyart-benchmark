@@ -1820,25 +1820,48 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 5px;
-      margin-left: auto;
+      gap: 5px 6px;
+      width: 100%;
+      padding-top: 2px;
+    }
+    .custom-examples-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-right: 2px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .custom-example-chip {
       appearance: none;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.13);
       border-radius: 999px;
-      color: var(--muted);
+      color: #cbd5e1;
       font-family: var(--mono);
       font-size: 10px;
-      padding: 2px 8px;
+      line-height: 1.35;
+      padding: 2px 9px;
+      white-space: nowrap;
       cursor: pointer;
-      transition: background 0.12s, color 0.12s, border-color 0.12s;
+      transition: background 0.12s, color 0.12s, border-color 0.12s, box-shadow 0.12s;
     }
     .custom-example-chip:hover {
-      background: rgba(56, 189, 248, 0.14);
-      border-color: rgba(56, 189, 248, 0.45);
-      color: #e0f2fe;
+      background: rgba(56, 189, 248, 0.15);
+      border-color: rgba(56, 189, 248, 0.48);
+      color: #f0f9ff;
+    }
+    .custom-example-chip.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(56, 189, 248, 0.72);
+      color: #f0f9ff;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.22);
+    }
+    .custom-example-chip:focus-visible {
+      outline: 2px solid rgba(56, 189, 248, 0.75);
+      outline-offset: 1px;
     }
     #customPromptInput {
       width: 100%;
@@ -3322,7 +3345,7 @@
       <ul class="guide-list">
         <li><strong>creative (default)</strong> — Same 24 themes with prop checklists &amp; fixed lighting removed, plus an open artistic invitation. Tests originality, composition, mood &amp; world-building.</li>
         <li><strong>standard</strong> — Canonical 3-sentence prompts naming specific architectural elements, props, and mood. Tests faithful checklist execution &amp; craft.</li>
-        <li><strong>Custom Prompt track</strong> — Write any ad-hoc Voxel Art or Animation prompt. Saving is optional: save immediately or after testing to reuse it in future runs (<code>custom-prompts.json</code>, gitignored).</li>
+        <li><strong>Custom Prompt track</strong> — Write any ad-hoc prompt (defaults to <code>Custom / None</code> so your prompt defines the visual style &amp; stack, or pick a built-in engine Kind). Saving is optional: save immediately or after testing to reuse it in future runs (<code>custom-prompts.json</code>, gitignored).</li>
       </ul>
     </div>
   </div>
@@ -3419,15 +3442,26 @@
         <button id="saveCustomPromptBtn" class="btn" type="button" disabled title="Optional: save this custom prompt locally to custom-prompts.json for future reuse (or test first and save after)">💾 Save Prompt</button>
         <span id="customPromptSaveHint">Optional — save now or after testing</span>
       </div>
-      <div class="custom-prompt-examples">
-        <button class="custom-example-chip" type="button" data-kind="iso" data-title="New York City (SimCity 2000)" data-prompt="Create modern New York City in classic SimCity 2000 isometric 2D pixel-art bitmap style with Manhattan's modern skyline (Empire State Building, Chrysler Building, single One World Trade Center spire — do NOT build the Twin Towers — rooftop water towers), Central Park, Brooklyn Bridge, Statue of Liberty, yellow cabs, and East River ferries.">🗽 NYC (SimCity 2000)</button>
-        <button class="custom-example-chip" type="button" data-kind="animation" data-title="Soccer Super Goal" data-prompt="Create a voxel animation of a soccer player dribbling other players and scoring a super goal.">⚽ Soccer Super Goal</button>
-        <button class="custom-example-chip" type="button" data-kind="animation" data-title="Samurai Rooftop Duel" data-prompt="Create a voxel animation of two samurai dueling across moonlit Edo rooftops with drifting cherry blossoms, flashing blade sparks, and a dramatic leaping finish.">⚔️ Samurai Duel</button>
-        <button class="custom-example-chip" type="button" data-kind="art" data-title="Rainy Ramen Shop" data-prompt="Create a cozy, highly detailed voxel art scene of a late-night Japanese ramen shop tucked under an elevated train viaduct in warm rain, with glowing paper lanterns, rising steam, puddles, and passing train lights.">🍜 Rainy Ramen Shop</button>
-      </div>
+    </div>
+    <div class="custom-prompt-examples" role="group" aria-label="Ready-to-use Custom Prompt Presets">
+      <span class="custom-examples-label">Ready-to-use:</span>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="New York City (SimCity 2000)" data-prompt="Create modern New York City in classic SimCity 2000 isometric 2D pixel-art bitmap style with Manhattan's modern skyline (Empire State Building, Chrysler Building, single One World Trade Center spire — do NOT build the Twin Towers — rooftop water towers), Central Park, Brooklyn Bridge, Statue of Liberty, yellow cabs, and East River ferries." title="SimCity 2000 2D isometric pixel-art city">🗽 NYC (SimCity 2000)</button>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="Soccer Super Goal" data-prompt="Create a vibrant 3D voxel animation in a self-contained HTML scene of a soccer striker dribbling past defenders in a floodlit stadium, launching a curling bicycle-kick super goal into the top corner with flexing net physics, dramatic slow-motion arc, and cheering crowd waves." title="3D voxel sports animation">⚽ Soccer Super Goal</button>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="Samurai Rooftop Duel" data-prompt="Create a dramatic 3D voxel animation of two samurai dueling across moonlit Edo tile rooftops with drifting cherry blossoms, clashing blade sparks, billowing haori cloaks, lantern reflections, and a leaping final strike." title="3D voxel sword-duel animation">⚔️ Samurai Duel</button>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="Rainy Ramen Shop" data-prompt="Create a cozy, highly detailed 3D voxel diorama of a late-night Japanese ramen shop tucked under an elevated train viaduct in warm rain, with glowing paper lanterns, rising noodle steam, neon puddles, and passing elevated train lights." title="Cozy 3D voxel night diorama">🍜 Rainy Ramen Shop</button>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="Cyberpunk GLSL Raymarcher" data-prompt="Build a real-time WebGL2 fragment-shader GLSL SDF raymarching scene of an infinite neon cyberpunk canyon with glossy wet obsidian monoliths, volumetric fog beams, pulsing holographic rings, soft ambient occlusion, and smooth interactive camera orbit." title="WebGL2 GLSL SDF raymarching shader">🔮 Cyber Raymarcher</button>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="Spider-Verse Halftone Rooftops" data-prompt="Create a stylized Spider-Verse comic-book 3D WebGL scene with crisp ink outlines, Ben-Day halftone dot shading, chromatic aberration rims, stepped 12fps-feel kinetic motion, and neon comic action pops across a rainy sunset skyline." title="Spider-Verse halftone cel-shaded 3D">🕷️ Spider-Verse</button>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="Botanical Observatory Cutaway" data-prompt="Craft a razor-sharp inline vector SVG isometric architectural cutaway of a brass-and-glass Victorian botanical observatory with spiral staircases, hanging fern terraces, rotating brass telescope dome, sunlit dust motes, and crisp technical linework." title="Inline vector SVG isometric architectural cutaway">📐 Iso Cutaway SVG</button>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="Watercolor Ink Harbor" data-prompt="Paint an interactive HTML5 Canvas 2D storybook watercolor and sumi-e ink-wash coastal fishing village at misty dawn, featuring bleeding pigment washes, cold-press paper grain texture, gently bobbing wooden boats, drifting lanterns, and ripples." title="Storybook watercolor &amp; ink-wash Canvas 2D">🎨 Watercolor Harbor</button>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="Glass &amp; Brass Clockwork Orrery" data-prompt="Build a photorealistic Three.js PBR 3D studio showcase of an antique brass and refractive crystal astronomical orrery with interlocking beveled gears, glowing glass planets, subtle caustics, metallic roughness sheen, and soft studio HDRI lighting." title="Photorealistic Three.js PBR 3D artifact">⚙️ Clockwork PBR</button>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="PS1 Retro Foggy Lighthouse" data-prompt="Create a nostalgic PlayStation 1 (PS1) low-poly 3D scene of a lonely coastal lighthouse on a stormy midnight cliff, featuring vertex-snapping jitter, affine texture warping, Bayer ordered dithering, crunchy 320x240 pixelation, swirling fog, and a sweeping lighthouse beam." title="Retro PS1 low-poly foggy 3D scene">📼 PS1 Lighthouse</button>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="HD-2D Pixel Mountain Shrine" data-prompt="Build an Octopath-inspired HD-2D pixel-art diorama combining crisp nearest-neighbor pixel sprites, layered parallax mist, warm dynamic bloom lighting, tilt-shift depth feel, glowing torii lanterns, waterfall foam, and swaying pine trees." title="HD-2D pixel art parallax diorama">🌅 HD-2D Shrine</button>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="Interactive Marble Run Physics" data-prompt="Create a tactile interactive 2D/3D physics sandbox toy of a neon glass marble machine with gravity tracks, spinning pinwheels, musical xylophone chimes on bounce, glowing trails, and click-to-spawn colored marbles." title="Interactive physics mini-game toy">🫧 Marble Toy</button>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="GPU Particle Flow Nebula" data-prompt="Render a hypnotic WebGL2 GPU particle simulation of 100,000 luminous curl-noise stardust particles swirling around twin gravitational singularities with additive spectral bloom, color-temperature gradients, and interactive mouse/camera turbulence." title="WebGL2 GPU particle flow nebula">🌌 GPU Flow Nebula</button>
+      <button class="custom-example-chip" type="button" data-kind="custom" data-title="Kinetic ANSI 3D Megastructure" data-prompt="Build a high-craft kinetic ASCII &amp; ANSI terminal 3D art renderer on Canvas 2D displaying a rotating retro-futuristic orbital megastructure with luminous density-ramp shading, phosphor CRT scanlines, live matrix telemetry readouts, and interactive camera spin." title="Kinetic ASCII/ANSI 3D terminal art">💻 Kinetic ASCII</button>
     </div>
     <div id="savedCustomPromptsRow" role="region" aria-label="Saved Local Custom Prompts"></div>
-    <textarea id="customPromptInput" rows="2" placeholder="Enter any custom prompt (style/stack can be part of the prompt) to run across 1..24 parallel seeds or models..."></textarea>
+    <textarea id="customPromptInput" rows="2" placeholder="Write any custom prompt — define the visual style, medium, or renderer directly in the prompt (e.g. WebGL2 GLSL, SVG, Canvas 2D, Three.js, voxel, pixel art)..."></textarea>
   </div>
 
   <div id="postprocBar">
@@ -4459,6 +4493,16 @@
       }
     }
 
+    function syncCustomExampleChipActive() {
+      const curPrompt = customPromptInput ? customPromptInput.value.trim() : "";
+      document.querySelectorAll(".custom-example-chip").forEach(btn => {
+        const p = String(btn.dataset.prompt || "").trim();
+        const isActive = Boolean(curPrompt && p && curPrompt === p);
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+      });
+    }
+
     function syncCustomPromptSaveUI() {
       if (!saveCustomPromptBtn) return;
       const prompt = customPromptInput ? customPromptInput.value.trim() : "";
@@ -4567,7 +4611,8 @@
       };
 
       savedCustomPrompts.forEach(item => {
-        const itemKind = String(item.kind || "custom").trim().toLowerCase() || "custom";
+        const rawItemKind = String(item.kind || "custom").trim().toLowerCase();
+        const itemKind = (!rawItemKind || rawItemKind === "none") ? "custom" : rawItemKind;
         const chip = document.createElement("span");
         const isActive = curPrompt && String(item.prompt || "").trim() === curPrompt && itemKind === curKind;
         chip.className = `saved-prompt-chip${isActive ? " active" : ""}`;
@@ -8264,6 +8309,7 @@
       syncModeAndPromptHints();
       renderSavedCustomPrompts();
       syncCustomPromptSaveUI();
+      syncCustomExampleChipActive();
       syncRunSavePromptButton();
       if (rebuild && (!lastState || !lastState.running)) {
         previewingDraft = true;
@@ -9115,6 +9161,20 @@
       });
       if (trackSelect) {
         trackSelect.addEventListener("change", () => {
+          if (trackSelect.value === "custom" && customKindSelect) {
+            const curPrompt = customPromptInput ? customPromptInput.value.trim() : "";
+            const savedMatch = curPrompt
+              ? savedCustomPrompts.find(p => String(p.prompt || "").trim() === curPrompt)
+              : null;
+            if (savedMatch && savedMatch.kind) {
+              const sk = String(savedMatch.kind).trim().toLowerCase();
+              const normSk = (!sk || sk === "none") ? "custom" : sk;
+              const validOpt = Array.from(customKindSelect.options).some(o => o.value === normSk);
+              customKindSelect.value = validOpt ? normSk : "custom";
+            } else {
+              customKindSelect.value = "custom";
+            }
+          }
           syncTrackUI({ rebuild: true, adjustCount: true });
           clearActiveSessionTestResults();
         });
@@ -9166,6 +9226,7 @@
         customPromptInput.addEventListener("input", () => {
           renderSavedCustomPrompts();
           syncCustomPromptSaveUI();
+          syncCustomExampleChipActive();
           if (!lastState || !lastState.running) buildPanes([]);
         });
       }
@@ -9236,10 +9297,19 @@
       }
       document.querySelectorAll(".custom-example-chip").forEach(btn => {
         btn.addEventListener("click", () => {
-          if (customKindSelect && btn.dataset.kind) customKindSelect.value = btn.dataset.kind;
+          if (trackSelect && trackSelect.value !== "custom") {
+            trackSelect.value = "custom";
+          }
+          if (customKindSelect) {
+            const nextKind = btn.dataset.kind || "custom";
+            const validOpt = Array.from(customKindSelect.options).some(o => o.value === nextKind);
+            customKindSelect.value = validOpt ? nextKind : "custom";
+          }
           if (customTitleInput) customTitleInput.value = btn.dataset.title || "";
           if (customPromptInput) customPromptInput.value = btn.dataset.prompt || "";
           syncTrackUI({ rebuild: true });
+          syncCustomPromptSaveUI();
+          syncCustomExampleChipActive();
         });
       });
       function syncPiDropdownsFromModelInput() {

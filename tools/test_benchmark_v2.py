@@ -4847,11 +4847,59 @@ window.__POLY_BENCH__ = { ready: true, count: 42, style: 'isometric_vector_svg',
         finally:
             mgr.close()
 
-        # 5. Mission Control UI defaults Kind selector to Custom / None
+        # 5. Mission Control UI defaults Kind selector to Custom / None & provides >= 10 ready-to-use presets
+        from html.parser import HTMLParser
+
         html_txt = arena.ARENA_HTML.read_text(encoding="utf-8")
         self.assertIn('<option value="custom" selected>Custom / None</option>', html_txt)
         self.assertIn('<option value="art">Voxel Art</option>', html_txt)
         self.assertNotIn('<option value="art" selected>Voxel Art</option>', html_txt)
+
+        class _CustomPromptParser(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.in_kind_select = False
+                self.kind_options = []
+                self.chips = []
+
+            def handle_starttag(self, tag, attrs):
+                attr_map = dict(attrs)
+                if tag == "select" and attr_map.get("id") == "customKindSelect":
+                    self.in_kind_select = True
+                elif tag == "option" and self.in_kind_select:
+                    self.kind_options.append((attr_map.get("value", ""), "selected" in attr_map))
+                elif tag == "button":
+                    cls_tokens = attr_map.get("class", "").split()
+                    if "custom-example-chip" in cls_tokens:
+                        self.chips.append(attr_map)
+
+            def handle_endtag(self, tag):
+                if tag == "select" and self.in_kind_select:
+                    self.in_kind_select = False
+
+        parser = _CustomPromptParser()
+        parser.feed(html_txt)
+
+        selected_kinds = [val for val, is_sel in parser.kind_options if is_sel]
+        self.assertEqual(selected_kinds, ["custom"])
+        self.assertGreaterEqual(len(parser.chips), 10)
+        seen_titles = set()
+        seen_prompts = set()
+        for chip in parser.chips:
+            title = (chip.get("data-title") or "").strip()
+            prompt = (chip.get("data-prompt") or "").strip()
+            kind = (chip.get("data-kind") or "").strip()
+            self.assertTrue(title, f"Preset chip missing data-title: {chip}")
+            self.assertTrue(prompt, f"Preset chip missing data-prompt: {chip}")
+            self.assertEqual(kind, "custom", f"Preset chip '{title}' must default to data-kind='custom', got '{kind}'")
+            self.assertNotIn(title, seen_titles, f"Duplicate preset title: {title}")
+            self.assertNotIn(prompt, seen_prompts, f"Duplicate preset prompt: {title}")
+            seen_titles.add(title)
+            seen_prompts.add(prompt)
+
+        self.assertIn('class="custom-examples-label">Ready-to-use:</span>', html_txt)
+        self.assertIn('const nextKind = btn.dataset.kind || "custom";', html_txt)
+        self.assertIn('customKindSelect.value = "custom";', html_txt)
 
     def test_pi_cli_models_discovery_merges_builtin_providers_like_mistral(self):
         from unittest import mock
