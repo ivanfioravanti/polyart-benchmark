@@ -5674,6 +5674,136 @@ class ContainerRuntimeTests(unittest.TestCase):
         idx_html = (catalog.ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("(runCfg && runCfg.export_model)", idx_html)
 
+    def test_prompt_style_disabled_in_custom_mode_and_restored(self):
+        import re
+        import shutil
+        import subprocess
+
+        html_txt = arena.ARENA_HTML.read_text(encoding="utf-8")
+
+        # 1. Markup & CSS keep #promptStyleField in place (dimmed, never hidden)
+        self.assertIn('<div id="promptStyleField" class="field"', html_txt)
+        self.assertIn('<select id="promptStyleSelect"', html_txt)
+        self.assertIn(".field.field-disabled {", html_txt)
+        self.assertNotIn("setFieldVisible(promptStyleField", html_txt)
+
+        # 2. Helper definition and wiring across all state transitions
+        self.assertIn("function syncPromptStyleControlState(stateOverride = null)", html_txt)
+        self.assertIn(
+            'const disabledByCustom = track === "custom" && mode !== "hybrid" && customKind !== "art";',
+            html_txt,
+        )
+        self.assertIn("promptStyleSelect.disabled = isDisabled;", html_txt)
+        self.assertIn('fieldWrap.classList.toggle("field-disabled", isDisabled);', html_txt)
+        self.assertIn("promptStyleSelect.title = nextTitle;", html_txt)
+        self.assertIn("fieldWrap.title = nextTitle;", html_txt)
+        self.assertIn("PROMPT_STYLE_CUSTOM_DISABLED_TITLE", html_txt)
+        self.assertIn("PROMPT_STYLE_DEFAULT_TITLE", html_txt)
+
+        # Wired into syncTrackUI, modeSelect, customKindSelect, restoreSessionForm, renderHeroMetrics, init
+        self.assertGreaterEqual(html_txt.count("syncPromptStyleControlState("), 9)
+        self.assertIn('if (track === "custom") {', html_txt)
+        self.assertIn('promptHintBadge.textContent = ck === "graphic"', html_txt)
+
+        # 3. Behavioral matrix test against the actual JS helper from arena.html
+        node_bin = shutil.which("node")
+        if node_bin:
+            m = re.search(
+                r"(const PROMPT_STYLE_DEFAULT_TITLE = .*?)(?=\n\s*function syncTrackUI\b)",
+                html_txt,
+                flags=re.DOTALL,
+            )
+            self.assertIsNotNone(m, "Could not extract syncPromptStyleControlState from arena.html")
+            helper_src = m.group(1)
+            harness = r"""
+const assert = require("assert");
+const makeClassList = () => {
+  const set = new Set();
+  return {
+    toggle(cls, force) {
+      if (force === undefined) {
+        if (set.has(cls)) { set.delete(cls); return false; }
+        set.add(cls); return true;
+      }
+      if (force) set.add(cls); else set.delete(cls);
+      return Boolean(force);
+    },
+    contains(cls) { return set.has(cls); },
+  };
+};
+let lastState = { running: false };
+const promptStyleField = { classList: makeClassList(), title: "" };
+const promptStyleSelect = { disabled: false, title: "", closest: () => promptStyleField };
+const trackSelect = { value: "art" };
+const modeSelect = { value: "fixed-engine" };
+const customKindSelect = { value: "custom" };
+""" + helper_src + r"""
+// Catalog track -> enabled
+syncPromptStyleControlState();
+assert.strictEqual(promptStyleSelect.disabled, false);
+assert.strictEqual(promptStyleField.classList.contains("field-disabled"), false);
+assert.strictEqual(promptStyleSelect.title, PROMPT_STYLE_DEFAULT_TITLE);
+assert.strictEqual(promptStyleField.title, PROMPT_STYLE_DEFAULT_TITLE);
+
+// Custom track (custom/graphic/bitmap/iso/animation) + non-hybrid -> disabled with verbatim tooltip
+for (const [kind, mode] of [["custom", "scratch"], ["graphic", "scratch"], ["bitmap", "fixed-engine"], ["iso", "fixed-engine"], ["animation", "fixed-engine"]]) {
+  trackSelect.value = "custom";
+  customKindSelect.value = kind;
+  modeSelect.value = mode;
+  lastState = { running: false };
+  syncPromptStyleControlState();
+  assert.strictEqual(promptStyleSelect.disabled, true, `expected disabled for ${kind}/${mode}`);
+  assert.strictEqual(promptStyleField.classList.contains("field-disabled"), true);
+  assert.strictEqual(promptStyleSelect.title, PROMPT_STYLE_CUSTOM_DISABLED_TITLE);
+  assert.strictEqual(promptStyleField.title, PROMPT_STYLE_CUSTOM_DISABLED_TITLE);
+}
+
+// Custom track + hybrid mode -> re-enabled
+trackSelect.value = "custom";
+customKindSelect.value = "custom";
+modeSelect.value = "hybrid";
+syncPromptStyleControlState();
+assert.strictEqual(promptStyleSelect.disabled, false);
+assert.strictEqual(promptStyleField.classList.contains("field-disabled"), false);
+assert.strictEqual(promptStyleSelect.title, PROMPT_STYLE_DEFAULT_TITLE);
+
+// Custom track + Voxel Art kind -> re-enabled
+modeSelect.value = "fixed-engine";
+customKindSelect.value = "art";
+syncPromptStyleControlState();
+assert.strictEqual(promptStyleSelect.disabled, false);
+assert.strictEqual(promptStyleField.classList.contains("field-disabled"), false);
+assert.strictEqual(promptStyleSelect.title, PROMPT_STYLE_DEFAULT_TITLE);
+
+// Running session locks control even on enabled track, then unlocks when finished
+trackSelect.value = "art";
+customKindSelect.value = "custom";
+modeSelect.value = "fixed-engine";
+syncPromptStyleControlState({ running: true });
+assert.strictEqual(promptStyleSelect.disabled, true);
+assert.strictEqual(promptStyleField.classList.contains("field-disabled"), true);
+assert.strictEqual(promptStyleSelect.title, PROMPT_STYLE_RUNNING_DISABLED_TITLE);
+syncPromptStyleControlState({ running: false });
+assert.strictEqual(promptStyleSelect.disabled, false);
+assert.strictEqual(promptStyleField.classList.contains("field-disabled"), false);
+assert.strictEqual(promptStyleSelect.title, PROMPT_STYLE_DEFAULT_TITLE);
+
+// Switching from disabled Custom back to every other track re-enables cleanly
+for (const trk of ["art", "bitmap", "iso", "poly", "mix", "animation"]) {
+  trackSelect.value = "custom";
+  customKindSelect.value = "custom";
+  modeSelect.value = "scratch";
+  syncPromptStyleControlState();
+  assert.strictEqual(promptStyleSelect.disabled, true);
+  trackSelect.value = trk;
+  syncPromptStyleControlState();
+  assert.strictEqual(promptStyleSelect.disabled, false, `expected enabled on track=${trk}`);
+  assert.strictEqual(promptStyleField.classList.contains("field-disabled"), false);
+}
+"""
+            res = subprocess.run([node_bin, "-e", harness], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, f"Node behavioral check failed: {res.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()

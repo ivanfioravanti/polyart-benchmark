@@ -1441,6 +1441,17 @@
     .btn.resume:hover { background: rgba(52, 211, 153, 0.26); }
     .btn.hidden { display: none !important; }
     .field.hidden { display: none !important; }
+    .field.field-disabled {
+      opacity: 0.52;
+      background: rgba(255, 255, 255, 0.02);
+      border-color: rgba(255, 255, 255, 0.07);
+      cursor: not-allowed;
+    }
+    .field.field-disabled label,
+    .field.field-disabled select {
+      cursor: not-allowed;
+      color: var(--muted);
+    }
     .field.live-editable {
       border-color: rgba(56, 189, 248, 0.36);
       background: rgba(56, 189, 248, 0.06);
@@ -3275,7 +3286,7 @@
             <option value="studio">studio</option>
           </select>
         </div>
-        <div class="field">
+        <div id="promptStyleField" class="field" title="Open-ended Creative theme prompts (default) vs. Standard detailed prompts">
           <label for="promptStyleSelect">Prompts</label>
           <select id="promptStyleSelect" title="Open-ended Creative theme prompts (default) vs. Standard detailed prompts">
             <option value="creative" selected>creative</option>
@@ -3818,6 +3829,7 @@
     const customPromptSaveHint = document.getElementById("customPromptSaveHint");
     const savedCustomPromptsRow = document.getElementById("savedCustomPromptsRow");
     const saveRunPromptBtn = document.getElementById("saveRunPromptBtn");
+    const promptStyleField = document.getElementById("promptStyleField");
     const promptStyleSelect = document.getElementById("promptStyleSelect");
     const modeHintBadge = document.getElementById("modeHintBadge");
     const modeHintText = document.getElementById("modeHintText");
@@ -6520,6 +6532,7 @@
         retryErrorsBtn.textContent = `↻ Retry ${errCount} Error${errCount === 1 ? "" : "s"}`;
       }
       parallelField.classList.toggle("live-editable", Boolean(st.running));
+      syncPromptStyleControlState(st);
       if (st.running && st.parallel_agents && document.activeElement !== parallelInput) {
         const livePar = Math.max(1, Math.min(totalN, Number(st.parallel_agents) || parN));
         parallelInput.max = String(totalN);
@@ -6803,6 +6816,7 @@
         syncWorldsInputFromDraft();
         previewingDraft = Boolean(saved.previewingDraft);
         syncTrackUI({ rebuild: false });
+        syncPromptStyleControlState(stateObj || lastState);
         syncModeAndPromptHints();
         syncEngineModelSuggestions();
         piBar.classList.toggle("open", shouldOpenProviderBar());
@@ -6908,6 +6922,7 @@
         previewingDraft = true;
       }
       syncTrackUI({ rebuild: false });
+      syncPromptStyleControlState(st);
       syncModeAndPromptHints();
       syncEngineModelSuggestions();
       piBar.classList.toggle("open", shouldOpenProviderBar());
@@ -8293,6 +8308,34 @@
       });
     }
 
+    const PROMPT_STYLE_DEFAULT_TITLE = "Open-ended Creative theme prompts (default) vs. Standard detailed prompts";
+    const PROMPT_STYLE_CUSTOM_DISABLED_TITLE = "Custom prompts are sent verbatim (Prompts style only applies to catalog tracks, Hybrid Coordinator, or Voxel Art kind)";
+    const PROMPT_STYLE_RUNNING_DISABLED_TITLE = "Prompts style cannot be changed while a run is in progress";
+
+    function syncPromptStyleControlState(stateOverride = null) {
+      if (!promptStyleSelect) return;
+      const st = stateOverride || lastState || {};
+      const isRunning = Boolean(st && st.running);
+      const track = trackSelect ? trackSelect.value : "art";
+      const mode = modeSelect ? modeSelect.value : "fixed-engine";
+      const customKind = customKindSelect ? customKindSelect.value : "custom";
+      const disabledByCustom = track === "custom" && mode !== "hybrid" && customKind !== "art";
+      const isDisabled = disabledByCustom || isRunning;
+
+      promptStyleSelect.disabled = isDisabled;
+      const fieldWrap = promptStyleField || promptStyleSelect.closest(".field");
+      if (fieldWrap) {
+        fieldWrap.classList.toggle("field-disabled", isDisabled);
+      }
+      const nextTitle = disabledByCustom
+        ? PROMPT_STYLE_CUSTOM_DISABLED_TITLE
+        : (isRunning ? PROMPT_STYLE_RUNNING_DISABLED_TITLE : PROMPT_STYLE_DEFAULT_TITLE);
+      promptStyleSelect.title = nextTitle;
+      if (fieldWrap) {
+        fieldWrap.title = nextTitle;
+      }
+    }
+
     function syncTrackUI({ rebuild = true, adjustCount = false } = {}) {
       const track = trackSelect ? trackSelect.value : "art";
       const isScratchOnlyTrack = track === "poly" || track === "mix" || (track === "custom" && customKindSelect && (customKindSelect.value === "graphic" || customKindSelect.value === "custom"));
@@ -8337,6 +8380,7 @@
         syncWorldsInputFromDraft();
       }
       updateLaunchButtonLabel();
+      syncPromptStyleControlState();
       syncModeAndPromptHints();
       renderSavedCustomPrompts();
       syncCustomPromptSaveUI();
@@ -8934,7 +8978,10 @@
         seedLogStoreFromState(st);
         if (sid !== activeSessionId) return;
         if (st.running) previewingDraft = false;
-        if (previewingDraft && !st.running) return;
+        if (previewingDraft && !st.running) {
+          syncPromptStyleControlState(st);
+          return;
+        }
         logStore = getSessionLogStore(sid);
         buildPanes(st.agents || []);
         applyTick(st);
@@ -9254,6 +9301,7 @@
       if (customKindSelect) {
         customKindSelect.addEventListener("change", () => {
           syncTrackUI({ rebuild: true });
+          syncPromptStyleControlState();
         });
       }
       if (customTitleInput) {
@@ -9375,6 +9423,7 @@
         }
       }
       modeSelect.addEventListener("change", () => {
+        syncPromptStyleControlState();
         syncModeAndPromptHints();
         syncModelPlaceholderForBackend(backendSelect.value);
         if (!lastState || !lastState.running) {
@@ -9674,6 +9723,7 @@
         syncExportModelFieldStyle();
       }
       syncTrackUI({ rebuild: false });
+      syncPromptStyleControlState(cfg.state);
       syncModeAndPromptHints();
       renderSavedCustomPrompts();
       syncCustomPromptSaveUI();
