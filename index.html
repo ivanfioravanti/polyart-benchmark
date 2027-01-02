@@ -899,7 +899,15 @@
       benchTitle.textContent = (data && data.benchmark) || (isPolyOrMix ? `PolyArt Benchmark (${n} ${n === 1 ? "Scenario" : "Scenarios"})` : (isCustomOpen ? `Custom Benchmark (${n} ${n === 1 ? "Run" : "Runs"})` : (isBitmap ? `HD-2D Bitmap Benchmark (${n} ${n === 1 ? "World" : "Worlds"})` : `${n}-World Voxel Art Benchmark`)));
       document.title = benchTitle.textContent;
 
-      const shownModel = (data && (data.export_model || data.model)) || "";
+      const shownModel = (
+        (runCfg && runCfg.export_model)
+        || (data && data.export_model)
+        || (data && data.display_model)
+        || (run && run.label)
+        || (data && data.model)
+        || (runCfg && runCfg.model)
+        || ""
+      );
       if (shownModel && !blindMode) {
         modelName.textContent = shownModel;
         modelPill.classList.add("visible");

@@ -254,6 +254,18 @@ def compile_stats(root=ROOT):
     active_sum = 0.0
     estimate_sum = 0
     all_step_durations = []
+    export_model = str(run_cfg.get("export_model") or "").strip()
+
+    def _mask_pricing_meta(pr_dict):
+        if not isinstance(pr_dict, dict):
+            return pr_dict
+        out = dict(pr_dict)
+        if export_model:
+            if out.get("matched_id"):
+                out["matched_id"] = export_model
+            if out.get("provider"):
+                out.pop("provider", None)
+        return out
 
     for w in world_list:
         index, name, title = w["index"], w["id"], w["title"]
@@ -348,11 +360,13 @@ def compile_stats(root=ROOT):
             else None
         )
 
+        scene_display_model = export_model or scene_model
+        scene_pricing = _mask_pricing_meta(scene_cost["pricing"]) if (scene_cost and scene_cost.get("pricing")) else None
         scene_entry = {
             "id": name,
             "index": index,
             "title": title,
-            "model": scene_model,
+            "model": scene_display_model,
             "rendered_voxels": count,
             "output_tokens": output_tokens,
             "output_tokens_source": (
@@ -369,7 +383,7 @@ def compile_stats(root=ROOT):
             "cache_read_tokens": cache_tokens,
             "cache_hit_ratio": cache_hit_ratio,
             **({"cost_usd": scene_cost["cost_usd"], "cost_label": scene_cost["cost_label"], "cost_source": scene_cost["cost_source"]} if scene_cost else {}),
-            **({"pricing": scene_cost["pricing"]} if (scene_cost and scene_cost.get("pricing")) else {}),
+            **({"pricing": scene_pricing} if scene_pricing else {}),
             "model_call_seconds": round(model_seconds),
             "decode_seconds": round(decode_seconds),
             "prefill_seconds": round(prefill_seconds, 2),
@@ -524,13 +538,14 @@ def compile_stats(root=ROOT):
                     )
             except Exception:
                 pass
+        raw_coord_model = str(
+            run_cfg.get("coordinator_model")
+            or tel_hyb.get("coordinator_model")
+            or tel_coord.get("model")
+            or ""
+        ).strip()
         hybrid_summary = {
-            "coordinator_model": str(
-                run_cfg.get("coordinator_model")
-                or tel_hyb.get("coordinator_model")
-                or tel_coord.get("model")
-                or ""
-            ).strip(),
+            "coordinator_model": export_model or raw_coord_model,
             "coordinator_backend": str(
                 run_cfg.get("coordinator_backend")
                 or tel_hyb.get("coordinator_backend")
@@ -548,7 +563,7 @@ def compile_stats(root=ROOT):
                 int(tel_coord.get("input") or 0),
                 coord_tok,
                 int(tel_coord.get("cache") or 0),
-                model=hybrid_summary["coordinator_model"] or run_cfg.get("model") or "",
+                model=raw_coord_model or run_cfg.get("model") or "",
                 provider=str(tel_coord.get("provider") or hybrid_summary["coordinator_backend"] or ""),
                 provider_cost_usd=tel_coord.get("provider_cost_usd") or tel_coord.get("cost_usd"),
                 root=root,
@@ -567,6 +582,8 @@ def compile_stats(root=ROOT):
             }
         )
     run_cost_summary = _pricing_mod.summarize_costs(cost_items) if _pricing_mod is not None else None
+    if run_cost_summary and run_cost_summary.get("pricing"):
+        run_cost_summary["pricing"] = _mask_pricing_meta(run_cost_summary["pricing"])
 
     telemetry = {
         "source": telem_raw.get("source") or f"Session usage logs + timing records for {n} scene-author agents",
@@ -661,7 +678,7 @@ def compile_stats(root=ROOT):
         },
     }
 
-    export_model = str(run_cfg.get("export_model") or "").strip()
+    effective_model = catalog.resolve_effective_run_model(run_cfg, fallback="unknown")
     renderer_desc = run_cfg.get("renderer") or (
         "IsoForge 2000 · 2:1 orthographic isometric pixel-art canvas · 90° rotation · Day/Golden/Night"
         if is_iso
@@ -684,10 +701,11 @@ def compile_stats(root=ROOT):
     stats = {
         "benchmark": bench_name,
         "run": run_cfg.get("run", root.name),
-        "model": catalog.resolve_effective_run_model(run_cfg, fallback="unknown"),
+        "model": effective_model,
         **({"export_model": export_model} if export_model else {}),
+        "display_model": export_model or effective_model,
         "hardware": run_cfg.get("hardware", ""),
-        "runtime_model_alias": run_cfg.get("runtime_model_alias", ""),
+        "runtime_model_alias": "" if export_model else run_cfg.get("runtime_model_alias", ""),
         "mode": mode,
         **({"hybrid": hybrid_summary} if hybrid_summary is not None else {}),
         "prompt_style": prompt_style,

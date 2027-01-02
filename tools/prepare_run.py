@@ -90,6 +90,7 @@ def build_start_md(
     effort="",
     track=catalog.DEFAULT_TRACK,
     run_kind="art",
+    is_export_alias=False,
 ):
     n = len(world_list)
     is_mix = track == "mix"
@@ -123,11 +124,19 @@ def build_start_md(
     ids_line = ", ".join(w["id"] for w in world_list)
     model_line = f"- **Model**: `{model}`\n" if model else ""
     effort_line = f"- **Effort level**: `{effort}`\n" if effort else ""
-    badge_note = (
-        f"Ensure each world's single-file HTML displays a small, unobtrusive, yet clearly visible badge or label showing the model name (`{model or 'from tools/run.json'}`) and effort level (`{effort or 'from tools/run.json'}`)."
-        if (mode != "fixed-engine" or is_scratch_target)
-        else "The shared `src/frame.html` template automatically displays the model name and effort level badge from `tools/run.json` when built via `tools/build.py`."
-    )
+    if mode != "fixed-engine" or is_scratch_target:
+        if is_export_alias and model:
+            badge_note = (
+                f"IMPORTANT (Export Alias / Phantom Mode): Display ONLY `{model}` (and effort `{effort or 'from tools/run.json'}`) "
+                f"in each scene's HTML badge, title, header, comments, and `timing.json` — NEVER write any underlying/real model ID "
+                f"or `tools/run.json`'s `model` field into generated HTML or `timing.json`."
+            )
+        else:
+            badge_note = (
+                f"Ensure each world's single-file HTML displays a small, unobtrusive, yet clearly visible badge or label showing the model name (`{model or 'from tools/run.json'}`) and effort level (`{effort or 'from tools/run.json'}`)."
+            )
+    else:
+        badge_note = "The shared `src/frame.html` template automatically displays the model name and effort level badge from `tools/run.json` when built via `tools/build.py`."
     prompt_style_notes = {
         "standard": "Standard detailed benchmark prompts from `worlds.json`.",
         "creative": (
@@ -606,6 +615,7 @@ def prepare(
             effort=catalog.resolve_run_effort(run_cfg, fallback_model=model),
             track=track,
             run_kind=run_kind,
+            is_export_alias=bool(export_model_clean),
         ),
         encoding="utf-8",
     )

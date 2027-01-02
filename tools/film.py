@@ -206,6 +206,18 @@ def scene_opts(scene, stats, mode="scene", seg=0, timing=None, root=ROOT):
     bench_title = stats.get("benchmark") or catalog.benchmark_title(total_worlds, track=track, kind=run_kind)
     if is_iso:
         bench_title = bench_title.replace("Isometric 2D Bitmap Benchmark", "SimCity 2000 Isometric Benchmark")
+    run_cfg = catalog.load_run_config(root) if root else {}
+    display_model = catalog.resolve_run_display_model(run_cfg, stats, fallback=stats.get("model", ""))
+    export_alias = str(run_cfg.get("export_model") or stats.get("export_model") or "").strip()
+    shown_run_id = (
+        catalog.sanitize_run_name_for_export(
+            stats["run"],
+            catalog.collect_real_model_terms(run_cfg=run_cfg, extra_models=[stats.get("model", "")], export_model=export_alias),
+            export_alias,
+        )
+        if export_alias
+        else stats["run"]
+    )
     return {
         "mode": mode,
         "seg": seg,
@@ -228,11 +240,11 @@ def scene_opts(scene, stats, mode="scene", seg=0, timing=None, root=ROOT):
         "tokS": scene.get("model_tok_s", 0),
         "passes": scene.get("iterations", 0),
         "durationLabel": scene["duration_label"],
-        "model": catalog.resolve_export_model(stats, fallback=stats.get("model", "")),
+        "model": display_model,
         "runMode": run_mode,
         "promptStyle": prompt_style,
         "effort": effort,
-        "run": stats["run"],
+        "run": shown_run_id,
         "duration": SCENE_SECONDS,
         "fps": FPS,
         "tag": raw_tag,
@@ -422,12 +434,24 @@ def render_reel(stats, root=ROOT):
     bench_title = stats.get("benchmark") or catalog.benchmark_title(n, track=track, kind=run_kind)
     if is_iso:
         bench_title = bench_title.replace("Isometric 2D Bitmap Benchmark", "SimCity 2000 Isometric Benchmark")
+    run_cfg = catalog.load_run_config(root) if root else {}
+    display_model = catalog.resolve_run_display_model(run_cfg, stats, fallback=stats.get("model", ""))
+    export_alias = str(run_cfg.get("export_model") or stats.get("export_model") or "").strip()
+    shown_run_id = (
+        catalog.sanitize_run_name_for_export(
+            stats["run"],
+            catalog.collect_real_model_terms(run_cfg=run_cfg, extra_models=[stats.get("model", "")], export_model=export_alias),
+            export_alias,
+        )
+        if export_alias
+        else stats["run"]
+    )
     base_opts = {
-        "model": catalog.resolve_export_model(stats, fallback=stats.get("model", "")),
+        "model": display_model,
         "runMode": run_mode,
         "promptStyle": prompt_style,
         "effort": effort,
-        "run": stats["run"],
+        "run": shown_run_id,
         "totals": stats["totals"],
         "totalWorlds": n,
         "benchmarkTitle": bench_title,

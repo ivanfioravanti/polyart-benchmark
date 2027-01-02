@@ -1163,6 +1163,112 @@ def resolve_export_model(cfg=None, fallback=""):
     return str(fallback or "").strip()
 
 
+def resolve_run_display_model(run_cfg=None, stats_obj=None, fallback=""):
+    """Return the authoritative display model across live `run_cfg` and `stats_obj`.
+
+    Always checks explicit `export_model` across `run_cfg` (live truth) and
+    `stats_obj` BEFORE falling back to any real `model` field, so updating
+    `export_model` in `tools/run.json` never gets shadowed by an older
+    `benchmark-stats.json`.
+    """
+    rc = run_cfg if isinstance(run_cfg, dict) else {}
+    st = stats_obj if isinstance(stats_obj, dict) else {}
+    alias = str(rc.get("export_model") or st.get("export_model") or "").strip()
+    if alias:
+        return alias
+    return resolve_export_model(st, fallback=resolve_export_model(rc, fallback=fallback))
+
+
+_GENERIC_MASK_SKIP = frozenset({
+    "auto",
+    "default",
+    "custom",
+    "unknown",
+    "unknown model",
+    "local model",
+    "archived run",
+    "demo",
+    "demo simulator",
+    "phantom",
+    "phantom model",
+    "model",
+    "scratch",
+    "studio",
+    "hybrid",
+})
+
+
+def collect_real_model_terms(run_cfg=None, extra_models=None, export_model=""):
+    """Collect real model identifier terms that should be masked when `export_model` is active."""
+    alias_low = str(export_model or "").strip().lower()
+    raw_terms = set()
+
+    def _add(val):
+        s = str(val or "").strip()
+        if len(s) < 4:
+            return
+        low = s.lower()
+        if low == alias_low or low in _GENERIC_MASK_SKIP:
+            return
+        raw_terms.add(s)
+        if "/" in s:
+            leaf = s.split("/")[-1].strip()
+            if len(leaf) >= 4 and leaf.lower() != alias_low and leaf.lower() not in _GENERIC_MASK_SKIP:
+                raw_terms.add(leaf)
+        slugged = re.sub(r"[^a-z0-9]+", "-", s, flags=re.IGNORECASE).strip("-")
+        if len(slugged) >= 4 and slugged.lower() != alias_low and slugged.lower() not in _GENERIC_MASK_SKIP:
+            raw_terms.add(slugged)
+
+    rc = run_cfg if isinstance(run_cfg, dict) else {}
+    _add(rc.get("model"))
+    _add(rc.get("coordinator_model"))
+    _add(rc.get("runtime_model_alias"))
+    for sp in (rc.get("world_specs") or rc.get("scenario_specs") or []):
+        if isinstance(sp, dict):
+            _add(sp.get("model"))
+            if sp.get("provider") and sp.get("model"):
+                _add(f"{sp['provider']}/{sp['model']}")
+    for m in (extra_models or ()):
+        _add(m)
+    return sorted(raw_terms, key=len, reverse=True)
+
+
+def mask_model_text(text, real_models, export_model):
+    """Replace occurrences of real model identifiers in `text` with `export_model`."""
+    alias = str(export_model or "").strip()
+    if not text or not alias:
+        return text
+    terms = (
+        real_models
+        if isinstance(real_models, list) and all(isinstance(t, str) for t in real_models)
+        else collect_real_model_terms(extra_models=real_models, export_model=alias)
+    )
+    if not terms:
+        return text
+    out = str(text)
+    for term in sorted(set(t for t in terms if t and len(t) >= 4 and t.lower() != alias.lower()), key=len, reverse=True):
+        pattern = r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])"
+        out = re.sub(pattern, lambda _m: alias, out, flags=re.IGNORECASE)
+    return out
+
+
+def sanitize_run_name_for_export(raw_name, real_models, export_model):
+    """Replace real model names/slugs inside a run folder name with the `export_model` slug."""
+    name = str(raw_name or "").strip()
+    alias = str(export_model or "").strip()
+    if not name or not alias:
+        return name
+    alias_slug = re.sub(r"[^a-zA-Z0-9]+", "-", alias).strip("-").lower() or "phantom-model"
+    terms = collect_real_model_terms(extra_models=real_models, export_model=alias)
+    out = name
+    for term in terms:
+        slug_term = re.sub(r"[^a-zA-Z0-9]+", "-", term).strip("-")
+        for cand in dict.fromkeys(t for t in (term, slug_term) if t and len(t) >= 4 and t.lower() != alias_slug):
+            pattern = r"(?<![A-Za-z0-9])" + re.escape(cand) + r"(?![A-Za-z0-9])"
+            out = re.sub(pattern, lambda _m: alias_slug, out, flags=re.IGNORECASE)
+    return out
+
+
 def resolve_run_effort(run_cfg=None, fallback_model=""):
     """Extract the configured effort/thinking level from a run config dict."""
     cfg = run_cfg if isinstance(run_cfg, dict) else {}

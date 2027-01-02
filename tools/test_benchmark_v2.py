@@ -5414,6 +5414,266 @@ class ContainerRuntimeTests(unittest.TestCase):
         res = subprocess.run(["bash", "-n", str(root / "start.sh")], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
 
+    def test_custom_run_phantom_export_model_end_to_end(self):
+        import time
+        from unittest import mock
+        from PIL import Image
+        import film as film_mod
+        import judge as judge_mod
+        import sheet as sheet_mod
+        import stats as stats_mod
+
+        # 1. Helper unit checks: run name sanitization, text masking, live display resolution
+        sanitized = catalog.sanitize_run_name_for_export(
+            "custom-SecretModel-9B-nebula",
+            ["provider/SecretModel-9B"],
+            "Phantom Model",
+        )
+        self.assertNotIn("secretmodel", sanitized.lower())
+        self.assertIn("phantom-model", sanitized.lower())
+
+        resolved_live = catalog.resolve_run_display_model(
+            {"model": "SecretModel-9B", "export_model": "Phantom Model"},
+            {"model": "SecretModel-9B"},  # older stats without export_model
+            fallback="fallback-run",
+        )
+        self.assertEqual(resolved_live, "Phantom Model")
+
+        # 2. Worker, Studio Engine, and Hybrid Coordinator prompts enforce export alias (no leak)
+        w_custom = {
+            "id": "nebula-flow-1",
+            "base_id": "nebula-flow",
+            "title": "Nebula Flow #1",
+            "kind": "custom",
+            "custom": True,
+            "prompt": "Build a swirling nebula particle scene.",
+        }
+        w_prompt = arena.build_worker_prompt(
+            w_custom,
+            "scratch",
+            3,
+            model="Phantom Model",
+            effort="high",
+            is_export_alias=True,
+        )
+        self.assertIn("Phantom Model", w_prompt)
+        self.assertIn("NEVER write any underlying/real model ID", w_prompt)
+        self.assertNotIn("SecretModel-9B", w_prompt)
+
+        coord_prompt = arena.build_hybrid_coordinator_plan_prompt(
+            [w_custom],
+            model="Phantom Model",
+            effort="high",
+            kind="custom",
+            scratch_target=True,
+            is_export_alias=True,
+        )
+        self.assertIn("Phantom Model", coord_prompt)
+        self.assertNotIn("SecretModel-9B", coord_prompt)
+
+        # 3. Full Custom Run via ArenaManager: CLI gets real model, prompt/env/run_id/HTML/stats/sheet/film/index get Phantom Model
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "worlds.json").write_text((catalog.ROOT / "worlds.json").read_text(encoding="utf-8"))
+            captured_calls = []
+
+            class FakeProc:
+                def __init__(self, cmd, cwd, env):
+                    captured_calls.append({"cmd": list(cmd), "cwd": Path(cwd), "env": dict(env)})
+                    wid = env.get("VOXEL_WORLD", "")
+                    if wid:
+                        wdir = Path(cwd) / wid
+                        wdir.mkdir(parents=True, exist_ok=True)
+                        # Simulate a worker that accidentally leaked the real model ID into HTML and timing.json
+                        (wdir / "index.html").write_text(
+                            "<!doctype html><html><head><title>Nebula · SecretModel-9B</title></head>"
+                            "<body><div class='badge'>SecretModel-9B · high</div><canvas></canvas></body></html>\n",
+                            encoding="utf-8",
+                        )
+                        tdir = Path(cwd) / ".captures" / "agents" / wid
+                        tdir.mkdir(parents=True, exist_ok=True)
+                        (tdir / "timing.json").write_text(
+                            json.dumps({
+                                "world": wid,
+                                "model": "SecretModel-9B",
+                                "started_at": "2027-01-02T10:00:00Z",
+                                "finished_at": "2027-01-02T10:01:00Z",
+                                "iterations": 1,
+                            }) + "\n",
+                            encoding="utf-8",
+                        )
+                    self.stdout = iter(["done\n"])
+                    self.pid = 99999
+
+                def wait(self, timeout=None):
+                    return 0
+
+                def poll(self):
+                    return 0
+
+            def fake_popen(cmd, cwd=None, env=None, **kwargs):
+                return FakeProc(cmd, cwd, env or {})
+
+            mgr = arena.ArenaManager(root=root)
+            try:
+                with mock.patch.object(arena.subprocess, "Popen", side_effect=fake_popen):
+                    snap = mgr.start_run({
+                        "count": 2,
+                        "parallel": 2,
+                        "backend": "pi",
+                        "mode": "scratch",
+                        "track": "custom",
+                        "custom_prompt": "Render a luminous WebGL2 nebula.",
+                        "custom_title": "Luminous Nebula",
+                        "custom_kind": "custom",
+                        "model": "provider/SecretModel-9B",
+                        "export_model": "Phantom Model",
+                        "run_name": "custom-SecretModel-9B-run",
+                        "auto_finalize": False,
+                        "worlds": [
+                            {
+                                "world": "luminous-nebula",
+                                "backend": "pi",
+                                "model": "provider/SecretModel-9B",
+                                "title": "Luminous Nebula",
+                                "prompt": "Render a luminous WebGL2 nebula.",
+                                "kind": "custom",
+                                "custom": True,
+                            },
+                            {
+                                "world": "luminous-nebula",
+                                "backend": "pi",
+                                "model": "provider/SecretModel-Beta",
+                                "title": "Luminous Nebula",
+                                "prompt": "Render a luminous WebGL2 nebula.",
+                                "kind": "custom",
+                                "custom": True,
+                            },
+                        ],
+                    })
+                    # Wait for both worker threads to finish
+                    for _ in range(100):
+                        st_now = mgr.aggregate_snapshot(include_logs=False)
+                        if not st_now["running"]:
+                            break
+                        time.sleep(0.05)
+
+                run_dir = Path(snap["run_dir"])
+                # Run ID / folder name must not leak SecretModel-9B
+                self.assertNotIn("secretmodel", run_dir.name.lower())
+                self.assertIn("phantom-model", run_dir.name.lower())
+
+                # Subprocess received real model for CLI inference, while env + prompt stayed masked
+                self.assertEqual(len(captured_calls), 2)
+                for call in captured_calls:
+                    self.assertEqual(call["env"].get("VOXEL_MODEL"), "Phantom Model")
+                    self.assertEqual(call["env"].get("VOXEL_EXPORT_MODEL"), "Phantom Model")
+                    # Last arg in pi command is the worker prompt
+                    prompt_arg = call["cmd"][-1]
+                    self.assertIn("Phantom Model", prompt_arg)
+                    self.assertNotIn("SecretModel-9B", prompt_arg)
+                    self.assertNotIn("SecretModel-Beta", prompt_arg)
+                    # Real model ID is passed via --model flag to the CLI subprocess
+                    self.assertIn("--model", call["cmd"])
+                    m_idx = call["cmd"].index("--model")
+                    self.assertIn("SecretModel", call["cmd"][m_idx + 1])
+
+                # START.md, built HTML, and timing.json must have zero SecretModel leaks
+                start_md = (run_dir / "START.md").read_text(encoding="utf-8")
+                self.assertIn("Phantom Model", start_md)
+                self.assertNotIn("SecretModel", start_md)
+                for wid in ("luminous-nebula-1", "luminous-nebula-2"):
+                    html_txt = (run_dir / wid / "index.html").read_text(encoding="utf-8")
+                    self.assertIn("Phantom Model", html_txt)
+                    self.assertNotIn("SecretModel-9B", html_txt)
+                    td = json.loads((run_dir / ".captures" / "agents" / wid / "timing.json").read_text(encoding="utf-8"))
+                    self.assertEqual(td["model"], "Phantom Model")
+
+                # stats.py masks scenes[*].model, display_model, pricing.matched_id, and preserves export_model
+                stats_obj = stats_mod.compile_stats(root=run_dir)
+                self.assertEqual(stats_obj["export_model"], "Phantom Model")
+                self.assertEqual(stats_obj["display_model"], "Phantom Model")
+                for sc in stats_obj["scenes"]:
+                    self.assertEqual(sc["model"], "Phantom Model")
+                    if isinstance(sc.get("pricing"), dict) and sc["pricing"].get("matched_id"):
+                        self.assertEqual(sc["pricing"]["matched_id"], "Phantom Model")
+                        self.assertNotIn("secretmodel", str(sc["pricing"]).lower())
+
+                # Pricing lookup still uses the real model internally while exported stats mask matched_id
+                fake_price = {
+                    "cost_usd": 0.42,
+                    "cost_label": "$0.420",
+                    "cost_source": "openrouter",
+                    "pricing": {"matched_id": "provider/SecretModel-9B", "provider": "provider", "input_per_m": 1.0, "output_per_m": 2.0},
+                }
+                with mock.patch.object(stats_mod._pricing_mod, "compute_usage_cost", return_value=fake_price) as m_cost:
+                    priced_stats = stats_mod.compile_stats(root=run_dir)
+                self.assertTrue(m_cost.called)
+                # Verify real model was passed into pricing lookup
+                self.assertTrue(any("SecretModel" in str(c.kwargs.get("model", "")) for c in m_cost.call_args_list))
+                self.assertEqual(priced_stats["totals"].get("cost_usd"), 0.84)
+                for sc in priced_stats["scenes"]:
+                    self.assertEqual(sc["pricing"]["matched_id"], "Phantom Model")
+                    self.assertNotIn("provider", sc["pricing"])
+                    self.assertNotIn("secretmodel", json.dumps(sc).lower())
+
+                # sheet.py, film.py, and judge.py use Phantom Model even if stats lacks export_model
+                stale_stats = dict(stats_obj)
+                stale_stats.pop("export_model", None)
+                (run_dir / "benchmark-stats.json").write_text(json.dumps(stale_stats, indent=2) + "\n", encoding="utf-8")
+
+                entry = judge_mod.inspect_run_dir(run_dir, f"runs/{run_dir.name}")
+                self.assertEqual(entry["label"], "Phantom Model")
+                self.assertEqual(entry["export_model"], "Phantom Model")
+
+                opts = film_mod.scene_opts(stale_stats["scenes"][0], stale_stats, root=run_dir)
+                self.assertEqual(opts["model"], "Phantom Model")
+                self.assertNotIn("secretmodel", opts["run"].lower())
+
+                heroes_dir = run_dir / ".captures" / "heroes"
+                heroes_dir.mkdir(parents=True, exist_ok=True)
+                for wid in ("luminous-nebula-1", "luminous-nebula-2"):
+                    Image.new("RGB", (640, 360), (20, 30, 50)).save(heroes_dir / f"{wid}.png")
+                drawn_texts = []
+                orig_draw_text = sheet_mod.ImageDraw.ImageDraw.text
+
+                def _capture_text(self_draw, xy, text, *args, **kwargs):
+                    drawn_texts.append(str(text))
+                    return orig_draw_text(self_draw, xy, text, *args, **kwargs)
+
+                with mock.patch.object(sheet_mod.ImageDraw.ImageDraw, "text", _capture_text):
+                    sheet_mod.render_sheet(
+                        stats_path=run_dir / "benchmark-stats.json",
+                        heroes_dir=heroes_dir,
+                        out_path=run_dir / "contact-sheet.png",
+                        width=1920,
+                        gif=False,
+                    )
+                joined = "\n".join(drawn_texts)
+                self.assertIn("Phantom Model", joined)
+                self.assertNotIn("secretmodel", joined.lower())
+
+                # set_export_model updates run.json, benchmark-stats.json, HTML, and runs/index.json live
+                mgr.set_export_model("Phantom Nova")
+                updated_stats = json.loads((run_dir / "benchmark-stats.json").read_text(encoding="utf-8"))
+                self.assertEqual(updated_stats["export_model"], "Phantom Nova")
+                self.assertEqual(updated_stats["display_model"], "Phantom Nova")
+                idx_data = json.loads((root / "runs" / "index.json").read_text(encoding="utf-8"))
+                matched_idx = [r for r in idx_data["runs"] if r["id"] == run_dir.name]
+                self.assertEqual(len(matched_idx), 1)
+                self.assertEqual(matched_idx[0]["label"], "Phantom Nova")
+            finally:
+                mgr.close()
+
+        # 4. Frontend invariants in arena.html & index.html
+        arena_html = arena.ARENA_HTML.read_text(encoding="utf-8")
+        self.assertIn("function getEffectiveExportModel()", arena_html)
+        self.assertIn("export_model: getEffectiveExportModel(),", arena_html)
+        self.assertIn("sessionDrafts[newSid].exportModel = prev.exportModel.trim();", arena_html)
+        self.assertIn(r'!/\bphantom\b/i.test(cur)', arena_html)
+        idx_html = (catalog.ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("(runCfg && runCfg.export_model)", idx_html)
+
 
 if __name__ == "__main__":
     unittest.main()

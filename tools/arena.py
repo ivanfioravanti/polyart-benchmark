@@ -1230,6 +1230,7 @@ def build_studio_engine_prompt(
     model="",
     effort="",
     kind="art",
+    is_export_alias=False,
 ):
     world_summary = ", ".join(f"{w['id']} ({w['title']})" for w in (worlds or [])[:24])
     model_str = str(model or "").strip()
@@ -1242,6 +1243,11 @@ def build_studio_engine_prompt(
         if (model_str and effort_str)
         else (f"model `{model_str}`" if model_str else "the model name and effort level from `tools/run.json`")
     )
+    if is_export_alias and model_str:
+        badge_desc += (
+            f" (IMPORTANT — Export Alias / Phantom Mode: display ONLY `{model_str}` via `%%MODEL_BADGE%%`; "
+            f"NEVER hardcode any underlying/real model ID or `tools/run.json`'s `model` field)"
+        )
     if is_anim:
         return (
             f"You are the Phase 0 Lead Engine Architect in Studio mode for the Voxel Animation Benchmark ({len(worlds or [])} scenarios: {world_summary}). "
@@ -1289,6 +1295,7 @@ def build_hybrid_coordinator_plan_prompt(
     kind="art",
     iso_size=None,
     scratch_target=False,
+    is_export_alias=False,
 ):
     wlist = worlds or []
     world_lines = "\n".join(
@@ -1323,6 +1330,13 @@ def build_hybrid_coordinator_plan_prompt(
         if is_html_target
         else "1. Read `docs/SCENE_GUIDE.md` (to know the exact engine API & coordinate conventions) and each `<world-id>/prompt.md`."
     )
+    alias_rule = ""
+    if is_export_alias and str(model or "").strip():
+        alias_m = str(model).strip()
+        alias_rule = (
+            f"\n6. IMPORTANT (Export Alias / Phantom Mode): Any model badge or label referenced in `plan/manifest.json` or "
+            f"`plan/<world-id>.md` MUST use ONLY `{alias_m}` — NEVER write any real/underlying model ID or `tools/run.json`'s `model` field."
+        )
     return (
         f"You are the **Phase 0 Hybrid AI Coordinator** leading a team of parallel worker models to build {len(wlist)} {kind_desc}.\n"
         f"Your job is ONLY high-level architecture, spatial planning, art direction, and task coordination — you do NOT write any {code_target} scene code yourself.{creative_note}\n\n"
@@ -1339,7 +1353,7 @@ def build_hybrid_coordinator_plan_prompt(
         f"   - Recommended camera framing / viewpoints and benchmark hook (`window.__VOXEL_BENCH__` + `?capture` / `H` HUD toggle)\n"
         f"   - Common pitfalls to avoid (zero console errors, smooth 60 FPS, clean framing, no z-fighting/flicker)\n"
         f"4. Do NOT write {code_target} or edit `src/engine.js`, `src/controls.js`, `src/frame.html`, `tools/*`, `worlds.json`, or any `prompt.md`.\n"
-        f"5. Keep each brief crisp, actionable, and high-signal so smaller/faster worker models can execute it in 1–2 passes. Confirm `plan/manifest.json` and all {len(wlist)} `plan/<world-id>.md` files exist before finishing."
+        f"5. Keep each brief crisp, actionable, and high-signal so smaller/faster worker models can execute it in 1–2 passes. Confirm `plan/manifest.json` and all {len(wlist)} `plan/<world-id>.md` files exist before finishing.{alias_rule}"
     )
 
 
@@ -1384,6 +1398,7 @@ def build_worker_prompt(
     iso_size=None,
     review_feedback="",
     scratch_target=False,
+    is_export_alias=False,
 ):
     wid = world["id"]
     base_id = world.get("base_id") or wid
@@ -1532,7 +1547,13 @@ def build_worker_prompt(
                 "and effort level from `tools/run.json` when assembled via `tools/build.py` / `tools/preview.py` — do not edit `src/frame.html`."
             )
     else:
-        if model_str and effort_str:
+        if is_export_alias and model_str:
+            eff_part = f"and effort level (`{effort_str}`)" if effort_str else "and effort level (from `tools/run.json` `sampling.effort`/`sampling.thinking`, or `default` if unset)"
+            badge_note = (
+                f" IMPORTANT (Export Alias / Phantom Mode): Include a small, unobtrusive, yet clearly visible badge or label in the HTML showing ONLY the export model alias (`{model_str}`) "
+                f"{eff_part}. NEVER write any underlying/real model ID, provider name, or `tools/run.json`'s `model` field into `{target_file}`, HTML titles/headers/comments, or `.captures/agents/{wid}/timing.json` — ALWAYS use `{model_str}`."
+            )
+        elif model_str and effort_str:
             badge_note = (
                 f" Include a small, unobtrusive, yet clearly visible badge or label in the HTML showing the model name (`{model_str}`) "
                 f"and effort level (`{effort_str}`)."
@@ -1545,7 +1566,7 @@ def build_worker_prompt(
         else:
             badge_note = (
                 " Include a small, unobtrusive, yet clearly visible badge or label in the HTML showing the model name "
-                "and effort level (read `model` and `sampling.effort`/`sampling.thinking` from `tools/run.json`)."
+                "and effort level (prefer `export_model` if present in `tools/run.json`, else `model`, plus `sampling.effort`/`sampling.thinking`)."
             )
     if is_anim:
         return (
@@ -3497,6 +3518,12 @@ class ArenaManager:
         mode_slug = "fixed" if mode == "fixed-engine" else mode
         track_suffix = "a" if track == "animation" else ("p" if track == "poly" else ("m" if track == "mix" else ("c" if track == "custom" else "w")))
         raw_name = str(params.get("run_name") or f"arena-{len(selected)}{track_suffix}-{mode_slug}-{ts_slug}").strip()
+        if export_model:
+            raw_name = catalog.sanitize_run_name_for_export(
+                raw_name,
+                [model, explicit_model, lead_model, *slot_models],
+                export_model,
+            )
         run_name = "".join(ch if (ch.isalnum() or ch in "-_") else "-" for ch in raw_name)[:79] or f"arena-{ts_slug}"
 
         run_dir = None
@@ -3529,7 +3556,7 @@ class ArenaManager:
                     custom_title=custom_title,
                     custom_kind=custom_kind,
                     iso_size=iso_size if (track == "iso" or custom_kind == "iso") else None,
-                    coordinator_model=coord_display_model if mode == "hybrid" else "",
+                    coordinator_model=(export_model or coord_display_model) if mode == "hybrid" else "",
                     coordinator_backend=lead_backend if mode == "hybrid" else "",
                     coordinator_thinking=lead_thinking if mode == "hybrid" else "",
                 )
@@ -4794,7 +4821,7 @@ class ArenaManager:
                     self._append_log(slot, f"[resume] Resuming saved Pi session (resume #{resume_count})…")
             elif slot.role == "coordinator":
                 scene_worlds = [s.world for s in self.slots if not _is_lead_role(s.role)]
-                display_model = eff_model or self.export_model or ENGINE_LABELS.get(eff_backend, eff_backend)
+                display_model = self.export_model or eff_model or ENGINE_LABELS.get(eff_backend, eff_backend)
                 eff_kind = self.custom_kind if self.track in ("animation", "bitmap", "iso", "poly", "mix", "custom") else "art"
                 scratch_t = self._is_scratch_target()
                 if slot.coordinator_stage == "review":
@@ -4809,6 +4836,7 @@ class ArenaManager:
                         kind=eff_kind,
                         iso_size=self.iso_size if (self.track == "iso" or self.custom_kind == "iso") else None,
                         scratch_target=scratch_t,
+                        is_export_alias=bool(self.export_model),
                     )
             elif slot.role == "engine":
                 scene_worlds = [s.world for s in self.slots if not _is_lead_role(s.role)]
@@ -4819,6 +4847,7 @@ class ArenaManager:
                     model=display_model,
                     effort=effort,
                     kind=self.custom_kind if self.track in ("animation", "bitmap", "iso", "custom") else "art",
+                    is_export_alias=bool(self.export_model),
                 )
             else:
                 display_model = self.export_model or eff_model or ENGINE_LABELS.get(eff_backend, eff_backend)
@@ -4832,6 +4861,7 @@ class ArenaManager:
                     iso_size=self.iso_size if (self.track == "iso" or self.custom_kind == "iso") else None,
                     review_feedback=slot.review_feedback,
                     scratch_target=self._is_scratch_target(),
+                    is_export_alias=bool(self.export_model),
                 )
 
             cmd = build_command(
@@ -4850,7 +4880,7 @@ class ArenaManager:
 
             env = dict(os.environ)
             env["PATH"] = _cli_search_path()
-            env["VOXEL_MODEL"] = eff_model
+            env["VOXEL_MODEL"] = self.export_model or eff_model
             if self.export_model:
                 env["VOXEL_EXPORT_MODEL"] = self.export_model
             env["VOXEL_TRACE"] = self.run_id
@@ -5052,7 +5082,7 @@ class ArenaManager:
                     {
                         "scene": slot.id,
                         "backend": slot_bk,
-                        "model": slot.model or "",
+                        "model": self.export_model or slot.model or "",
                         "started_at": slot.started_at,
                         "finished_at": slot.finished_at,
                         "iterations": max(1, slot.passes),
@@ -5063,6 +5093,8 @@ class ArenaManager:
                 + "\n",
                 encoding="utf-8",
             )
+        if self.export_model:
+            self._mask_run_exports(self.run_dir, self.export_model, only_world=slot.id)
         self._persist_run_telemetry()
 
     def _persist_run_telemetry(self):
@@ -5337,7 +5369,7 @@ class ArenaManager:
             slot.finished_mono = now_mono
 
             # Populate clean review log lines for the pane & modal Stream view
-            slot_eff_model = slot.model or model
+            slot_eff_model = export_model or slot.model or model
             slot_eff_think = f" · effort={slot.thinking}" if slot.thinking else ""
             slot.logs.append(f"[archived] {run_id} · mode={mode} · prompts={prompt_style} · model={slot_eff_model}{slot_eff_think}")
             if has_html or has_src:
@@ -5507,7 +5539,7 @@ class ArenaManager:
         tools_dir = run_dir / "tools"
         if not tools_dir.is_dir():
             return
-        for rel_name in ("catalog.py", "build.py", "stats.py", "sheet.py", "film.py", "film_overlay.js"):
+        for rel_name in ("catalog.py", "build.py", "build_log.py", "stats.py", "sheet.py", "film.py", "film_overlay.js", "judge.py"):
             src_f = self.root / "tools" / rel_name
             dst_f = tools_dir / rel_name
             if not src_f.is_file():
@@ -5533,8 +5565,67 @@ class ArenaManager:
             except Exception:
                 pass
 
+    def _mask_run_exports(self, target_dir, export_model, only_world=None):
+        """Scrub leaked real model names from exported scene HTML, START.md, timing.json, and stats when `export_model` is active."""
+        alias = str(export_model or "").strip()
+        if not target_dir or not alias:
+            return
+        run_dir = Path(target_dir).resolve()
+        if run_dir == self.root.resolve() or not run_dir.is_dir():
+            return
+        cfg = _safe_read_json(run_dir / "tools" / "run.json") or {}
+        extra_models = [self.model, self.explicit_model, self.coordinator_model] + [
+            s.model for s in (self.slots or []) if s.model
+        ]
+        terms = catalog.collect_real_model_terms(run_cfg=cfg, extra_models=extra_models, export_model=alias)
+
+        # 1. Update START.md model line & scrub leaked model strings
+        if only_world is None:
+            start_md = run_dir / "START.md"
+            if start_md.is_file():
+                try:
+                    raw = start_md.read_text(encoding="utf-8")
+                    patched = re.sub(r"^(- \*\*Model\*\*: `)(?:[^`]*)(`)", rf"\g<1>{alias}\g<2>", raw, flags=re.M)
+                    if terms:
+                        patched = catalog.mask_model_text(patched, terms, alias)
+                    if patched != raw:
+                        start_md.write_text(patched, encoding="utf-8")
+                except Exception:
+                    pass
+
+        # 2. Scrub any leaked real model strings in built <world>/index.html and timing.json
+        world_ids = [only_world] if only_world else list(dict.fromkeys(
+            [str(w) for w in (cfg.get("worlds") or []) if isinstance(w, str)]
+            + [p.parent.name for p in run_dir.glob("*/index.html") if p.parent.name not in ("tools", "src", "docs", ".captures")]
+        ))
+        for wid in world_ids:
+            if not wid:
+                continue
+            html_path = run_dir / wid / "index.html"
+            if html_path.is_file() and terms:
+                try:
+                    raw_html = html_path.read_text(encoding="utf-8", errors="ignore")
+                    masked_html = catalog.mask_model_text(raw_html, terms, alias)
+                    if masked_html != raw_html:
+                        tmp_h = html_path.with_suffix(".html.tmp")
+                        tmp_h.write_text(masked_html, encoding="utf-8")
+                        os.replace(tmp_h, html_path)
+                except Exception:
+                    pass
+            timing_path = run_dir / ".captures" / "agents" / wid / "timing.json"
+            if timing_path.is_file():
+                try:
+                    td = json.loads(timing_path.read_text(encoding="utf-8"))
+                    if isinstance(td, dict) and td.get("model") and str(td.get("model")).strip() != alias:
+                        td["model"] = alias
+                        tmp_t = timing_path.with_suffix(".json.tmp")
+                        tmp_t.write_text(json.dumps(td, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                        os.replace(tmp_t, timing_path)
+                except Exception:
+                    pass
+
     def _sync_export_model_to_run_dir(self, target_dir, export_model, upgrade_tools=False):
-        """Persist `export_model` to <target_dir>/tools/run.json (and upgrade legacy run scripts if needed)."""
+        """Persist `export_model` to <target_dir>/tools/run.json (and sync stats/HTML/START.md)."""
         if not target_dir:
             return
         run_dir = Path(target_dir).resolve()
@@ -5554,6 +5645,39 @@ class ArenaManager:
                     os.replace(tmp, cfg_path)
             except Exception:
                 pass
+        stats_path = run_dir / "benchmark-stats.json"
+        if stats_path.is_file():
+            try:
+                st_obj = json.loads(stats_path.read_text(encoding="utf-8"))
+                if isinstance(st_obj, dict):
+                    if export_model:
+                        st_obj["export_model"] = export_model
+                        st_obj["display_model"] = export_model
+                        if st_obj.get("runtime_model_alias"):
+                            st_obj["runtime_model_alias"] = ""
+                        for sc in (st_obj.get("scenes") or []):
+                            if isinstance(sc, dict):
+                                sc["model"] = export_model
+                                if isinstance(sc.get("pricing"), dict) and sc["pricing"].get("matched_id"):
+                                    sc["pricing"]["matched_id"] = export_model
+                                    sc["pricing"].pop("provider", None)
+                        if isinstance(st_obj.get("hybrid"), dict) and st_obj["hybrid"].get("coordinator_model"):
+                            st_obj["hybrid"]["coordinator_model"] = export_model
+                        for tot_parent in (st_obj.get("totals"), (st_obj.get("telemetry") or {}).get("totals")):
+                            if isinstance(tot_parent, dict) and isinstance(tot_parent.get("pricing"), dict):
+                                if tot_parent["pricing"].get("matched_id"):
+                                    tot_parent["pricing"]["matched_id"] = export_model
+                                tot_parent["pricing"].pop("provider", None)
+                    else:
+                        st_obj.pop("export_model", None)
+                        st_obj["display_model"] = str(st_obj.get("model") or "")
+                    tmp_s = stats_path.with_suffix(".json.tmp")
+                    tmp_s.write_text(json.dumps(st_obj, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                    os.replace(tmp_s, stats_path)
+            except Exception:
+                pass
+        if export_model:
+            self._mask_run_exports(run_dir, export_model)
         if upgrade_tools:
             self._upgrade_run_tools(run_dir)
 
@@ -5563,6 +5687,15 @@ class ArenaManager:
             self.export_model = clean
             target_dir = self.run_dir
         self._sync_export_model_to_run_dir(target_dir, clean, upgrade_tools=False)
+        if target_dir:
+            try:
+                rel = Path(target_dir).resolve().relative_to((self.root / "runs").resolve())
+                if len(rel.parts) == 1:
+                    idx_lock = self._index_lock or contextlib.nullcontext()
+                    with idx_lock:
+                        judge.build_runs_index(self.root)
+            except Exception:
+                pass
         snap = self.aggregate_snapshot(include_logs=False)
         self.broadcast("tick", snap)
         return snap
@@ -5580,7 +5713,12 @@ class ArenaManager:
         if export_model is not None or active_export_model:
             self._sync_export_model_to_run_dir(target_dir, active_export_model, upgrade_tools=True)
         else:
-            self._upgrade_run_tools(target_dir)
+            existing_cfg = _safe_read_json(target_dir / "tools" / "run.json") or {}
+            existing_export = str(existing_cfg.get("export_model") or "").strip()
+            if existing_export:
+                self._sync_export_model_to_run_dir(target_dir, existing_export, upgrade_tools=True)
+            else:
+                self._upgrade_run_tools(target_dir)
         with self.lock:
             if self.postproc.get("status") == "running":
                 return dict(self.postproc)
@@ -6074,9 +6212,10 @@ class ArenaHub:
             rel_runs.append(run_dir.relative_to(root_resolved).as_posix())
             stats_obj = _safe_read_json(run_dir / "benchmark-stats.json") or {}
             run_cfg = _safe_read_json(run_dir / "tools" / "run.json") or {}
-            model_name = catalog.resolve_export_model(
+            model_name = catalog.resolve_run_display_model(
+                run_cfg,
                 stats_obj,
-                fallback=catalog.resolve_export_model(run_cfg, fallback=run_dir.name),
+                fallback=run_dir.name,
             )
             model_labels.append(model_name)
 

@@ -348,9 +348,11 @@ def inspect_run_dir(run_dir, rel_prefix):
                     st = "Voxel Art"
             world_styles[wid] = st
     totals = stats.get("totals", {})
+    export_alias = str(run_cfg.get("export_model") or stats.get("export_model") or "").strip()
     return {
         "id": stats.get("run") or run_cfg.get("run") or run_dir.name,
-        "label": catalog.resolve_export_model(stats, fallback=catalog.resolve_export_model(run_cfg, fallback=run_dir.name)),
+        "label": catalog.resolve_run_display_model(run_cfg, stats, fallback=run_dir.name),
+        **({"export_model": export_alias} if export_alias else {}),
         "path": rel_prefix,
         "generated_at": generated_at,
         "mtime": mtime,

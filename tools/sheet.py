@@ -371,8 +371,19 @@ def render_sheet(
     draw.text((MX - 4, 98), bench_title, font=title_font, fill=WHITE)
 
     # model line
-    export_alias = str(s.get("export_model") or run_cfg.get("export_model") or "").strip()
-    display_model = export_alias or catalog.resolve_export_model(s, fallback="unknown")
+    export_alias = str(run_cfg.get("export_model") or s.get("export_model") or "").strip()
+    display_model = export_alias or catalog.resolve_run_display_model(run_cfg, s, fallback="unknown")
+    raw_run_id = str(s.get("run", "") or "")
+    real_model_terms = catalog.collect_real_model_terms(
+        run_cfg=run_cfg,
+        extra_models=[s.get("model", ""), *(sc.get("model", "") for sc in scenes)],
+        export_model=export_alias,
+    ) if export_alias else []
+    shown_run_id = (
+        catalog.sanitize_run_name_for_export(raw_run_id, real_model_terms, export_alias)
+        if export_alias
+        else raw_run_id
+    )
     draw.rounded_rectangle((MX, 224, MX + 5, 260), radius=2, fill=accent_gold)
     model_font = fit_font(draw, display_model, lambda sz: font(sz, "bold"), 2200, 37, 22)
     draw.text((MX + 20, 218), display_model, font=model_font, fill=WHITE)
@@ -388,7 +399,7 @@ def render_sheet(
     )
     wall_part = f"{totals.get('agent_team_wall_label', '')} agent wall  ·  " if totals.get("agent_team_wall_label") else ""
     sub = (
-        f"run {s.get('run', '')}  ·  {hw}{hyb_part}{n} standalone {'scenarios' if (is_graphic_run or is_custom_open) else ('cities' if is_iso else 'worlds')}  ·  "
+        f"run {shown_run_id}  ·  {hw}{hyb_part}{n} standalone {'scenarios' if (is_graphic_run or is_custom_open) else ('cities' if is_iso else 'worlds')}  ·  "
         f"{wall_part}{totals.get('duration_label', '')} end-to-end  ·  {gen}"
     )
     draw.text((MX + 21, 270), fit_text(draw, sub, menlo(17), 2260), font=menlo(17), fill=MUTED)
@@ -560,7 +571,7 @@ def render_sheet(
     tracked(draw, cx, fy + 30, "RUN COLOPHON", menlo(14), GOLD, 2.6)
     colophon_rows = [
         ("MODEL", display_model),
-        ("RUN", s.get("run", "")),
+        ("RUN", shown_run_id),
         ("HARDWARE", s.get("hardware") or "unspecified"),
         ("CONFIG", f"{n} worlds · {parallel_agents} parallel agents · mode={mode}"),
         (

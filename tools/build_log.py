@@ -49,7 +49,7 @@ def append(event, scene=None, *, origin="observed", **fields):
         schema_version=1,
         recorded_at=datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
         run=run,
-        model=os.getenv("VOXEL_MODEL") or None,
+        model=os.getenv("VOXEL_EXPORT_MODEL") or os.getenv("VOXEL_MODEL") or None,
         scene=scene,
         event=event,
         origin=origin,
@@ -207,7 +207,7 @@ def main():
     if config.exists():
         defaults = json.loads(config.read_text())
         os.environ.setdefault("VOXEL_TRACE", defaults["run"])
-        os.environ.setdefault("VOXEL_MODEL", defaults["model"])
+        os.environ.setdefault("VOXEL_MODEL", defaults.get("export_model") or defaults["model"])
         if defaults.get("record_source"):
             os.environ.setdefault("VOXEL_SOURCE", "1")
             os.environ.setdefault("VOXEL_DIFF", "1")

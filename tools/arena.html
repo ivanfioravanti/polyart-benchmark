@@ -4081,7 +4081,17 @@
 
     function getPhantomModelName() {
       const custom = exportModelInput ? (exportModelInput.value || "").trim() : "";
-      return custom || DEFAULT_PHANTOM_MODEL_NAME;
+      const realModel = (modelInput ? modelInput.value : "").trim() || String((lastState && lastState.model) || "").trim();
+      if (!custom || (realModel && custom.toLowerCase() === realModel.toLowerCase())) {
+        return DEFAULT_PHANTOM_MODEL_NAME;
+      }
+      return custom;
+    }
+
+    function getEffectiveExportModel() {
+      const typed = exportModelInput ? (exportModelInput.value || "").trim() : "";
+      if (!phantomMode) return typed;
+      return getPhantomModelName();
     }
 
     function getPhantomSessionLabel(s, idx = 0) {
@@ -4368,6 +4378,19 @@
         if (exportModelInput && (!curExport || (realModel && curExport.toLowerCase() === realModel.toLowerCase()))) {
           exportModelInput.value = DEFAULT_PHANTOM_MODEL_NAME;
         }
+        const activeAlias = getEffectiveExportModel();
+        Object.keys(sessionDrafts || {}).forEach(sid => {
+          const d = sessionDrafts[sid];
+          if (!d) return;
+          const dm = String(d.model || "").trim();
+          const de = String(d.exportModel || "").trim();
+          if (!de || (dm && de.toLowerCase() === dm.toLowerCase())) {
+            d.exportModel = activeAlias;
+          }
+        });
+        if (activeSessionId && sessionDrafts[activeSessionId]) {
+          sessionDrafts[activeSessionId].exportModel = exportModelInput ? exportModelInput.value : activeAlias;
+        }
         syncExportModelFieldStyle();
         if (syncServer) syncExportModelToServer();
       } else {
@@ -4375,6 +4398,9 @@
         delete phantomPrevExportBySession[activeSessionId];
         if (exportModelInput && prev !== undefined && (exportModelInput.value || "").trim() === DEFAULT_PHANTOM_MODEL_NAME) {
           exportModelInput.value = prev;
+          if (activeSessionId && sessionDrafts[activeSessionId]) {
+            sessionDrafts[activeSessionId].exportModel = exportModelInput.value;
+          }
           syncExportModelFieldStyle();
           if (syncServer) syncExportModelToServer();
         } else {
@@ -7135,6 +7161,10 @@
         };
         if (phantomMode) {
           sessionDrafts[newSid].exportModel = getPhantomModelName();
+        } else if (prev.exportModel && prev.exportModel.trim()) {
+          // Preserve explicit Export As alias while the cloned session still targets the same model;
+          // clearStaleExportAlias() clears non-phantom aliases if the user switches to a different model.
+          sessionDrafts[newSid].exportModel = prev.exportModel.trim();
         }
       }
       if (data.sessions) {
@@ -7506,8 +7536,7 @@
         const modeName = String(st.mode || modeSelect.value || "fixed-engine").trim();
         const promptStyle = String(st.prompt_style || promptStyleSelect.value || "creative").trim();
         const modelName = String(
-          exportModelInput.value
-          || (phantomMode ? getPhantomModelName() : "")
+          getEffectiveExportModel()
           || st.export_model
           || (phantomMode ? DEFAULT_PHANTOM_MODEL_NAME : ((item && item.model) || st.model || modelInput.value))
           || ""
@@ -8590,7 +8619,7 @@
         iso_size: (track === "iso" || (track === "custom" && customKind === "iso")) && isoSizeSelect ? Number(isoSizeSelect.value) || 72 : null,
         prompt_style: promptStyleSelect.value,
         model: isMulti ? "" : modelInput.value.trim(),
-        export_model: (exportModelInput.value.trim() || (phantomMode ? DEFAULT_PHANTOM_MODEL_NAME : "")),
+        export_model: getEffectiveExportModel(),
         provider: anyPi ? getEffectivePiProvider() : "",
         thinking: (anyPi || effBackend === "codex" || effBackend === "agy") ? piThinkingSelect.value : "",
         temperature: anyPi && piTempInput.value.trim() !== "" ? Number(piTempInput.value) : null,
@@ -8746,15 +8775,23 @@
 
     function clearStaleExportAlias() {
       if (phantomMode) return;
-      if (exportModelInput && exportModelInput.value.trim() && (!lastState || !lastState.running)) {
+      const cur = exportModelInput ? exportModelInput.value.trim() : "";
+      if (cur && !/\bphantom\b/i.test(cur) && (!lastState || !lastState.running)) {
         exportModelInput.value = "";
+        if (activeSessionId && sessionDrafts[activeSessionId]) {
+          sessionDrafts[activeSessionId].exportModel = "";
+        }
         syncExportModelFieldStyle();
       }
     }
 
     async function syncExportModelToServer() {
-      if (phantomMode && exportModelInput && !exportModelInput.value.trim()) {
-        exportModelInput.value = DEFAULT_PHANTOM_MODEL_NAME;
+      const effectiveAlias = getEffectiveExportModel();
+      if (phantomMode && exportModelInput && exportModelInput.value.trim() !== effectiveAlias) {
+        exportModelInput.value = effectiveAlias;
+      }
+      if (activeSessionId && sessionDrafts[activeSessionId] && exportModelInput) {
+        sessionDrafts[activeSessionId].exportModel = exportModelInput.value;
       }
       syncExportModelFieldStyle();
       const targetSid = activeSessionId;
@@ -8766,7 +8803,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             session_id: targetSid,
-            export_model: exportModelInput.value.trim(),
+            export_model: effectiveAlias,
           }),
         });
         if (res.ok) {
@@ -8785,7 +8822,7 @@
         body: JSON.stringify({
           session_id: targetSid,
           include_film: true,
-          export_model: (exportModelInput.value.trim() || (phantomMode ? DEFAULT_PHANTOM_MODEL_NAME : "")),
+          export_model: getEffectiveExportModel(),
         }),
       });
       const data = await res.json();
@@ -9395,12 +9432,18 @@
         if (previewingDraft && (!lastState || !lastState.running)) buildPanes([]);
       });
       exportModelInput.addEventListener("input", () => {
+        if (activeSessionId && sessionDrafts[activeSessionId]) {
+          sessionDrafts[activeSessionId].exportModel = exportModelInput.value;
+        }
         syncExportModelFieldStyle();
         if (phantomMode) refreshPhantomDisplays({ rebuildDraft: true });
       });
       exportModelInput.addEventListener("change", () => {
         if (phantomMode && !exportModelInput.value.trim()) {
           exportModelInput.value = DEFAULT_PHANTOM_MODEL_NAME;
+        }
+        if (activeSessionId && sessionDrafts[activeSessionId]) {
+          sessionDrafts[activeSessionId].exportModel = exportModelInput.value;
         }
         syncExportModelToServer();
         if (phantomMode) refreshPhantomDisplays({ rebuildDraft: true });
@@ -9680,14 +9723,14 @@
       } else {
         syncCountControls(defaultAgents);
       }
-      captureSessionForm(activeSessionId);
-      renderSessionTabs();
       if (readInitialPhantomPreference()) {
         setPhantomMode(true, {
           syncServer: Boolean(lastState && lastState.running && !lastState.read_only),
           persist: false,
         });
       }
+      captureSessionForm(activeSessionId);
+      renderSessionTabs();
       if (degradedPollMode) {
         const pollNote = `<strong>Live polling ${activeSessionId}</strong> · another session's post-proc stalled (restart server after run finishes)`;
         globalSummaryText.innerHTML = pollNote;
@@ -9984,6 +10027,7 @@
         applyTick(st);
         renderSessionTabs();
         if (finalize) {
+          const effExp = getEffectiveExportModel() || (st && st.export_model) || "";
           await fetch("/api/finalize", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -9991,7 +10035,7 @@
               session_id: sid,
               run_dir: runPath,
               include_film: true,
-              ...(phantomMode ? { export_model: getPhantomModelName() } : {}),
+              ...(effExp ? { export_model: effExp } : {}),
             }),
           });
         }
