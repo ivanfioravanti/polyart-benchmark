@@ -5217,6 +5217,68 @@ window.__POLY_BENCH__ = { ready: true, count: 42, style: 'isometric_vector_svg',
         self.assertIn("function applyPhantomToIframe(", html_txt)
         self.assertIn("if (phantomMode) return;", html_txt)
 
+    def test_options_panel_open_by_default(self):
+        from html.parser import HTMLParser
+
+        html_txt = arena.ARENA_HTML.read_text(encoding="utf-8")
+
+        class _OptionsParser(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.adv_btn_attrs = None
+                self.adv_btn_text = []
+                self._in_adv_btn = False
+                self.adv_bar_attrs = None
+                self.pi_bar_attrs = None
+
+            def handle_starttag(self, tag, attrs):
+                attr_map = dict(attrs)
+                el_id = attr_map.get("id")
+                if tag == "button" and el_id == "advToggleBtn":
+                    self.adv_btn_attrs = attr_map
+                    self._in_adv_btn = True
+                elif tag == "div" and el_id == "advancedBar":
+                    self.adv_bar_attrs = attr_map
+                elif tag == "div" and el_id == "piBar":
+                    self.pi_bar_attrs = attr_map
+
+            def handle_data(self, data):
+                if self._in_adv_btn:
+                    self.adv_btn_text.append(data)
+
+            def handle_endtag(self, tag):
+                if tag == "button" and self._in_adv_btn:
+                    self._in_adv_btn = False
+
+        parser = _OptionsParser()
+        parser.feed(html_txt)
+
+        # Toggle button starts active, aria-expanded="true", with upward chevron
+        self.assertIsNotNone(parser.adv_btn_attrs, "Expected #advToggleBtn button")
+        btn_classes = set(parser.adv_btn_attrs.get("class", "").split())
+        self.assertTrue({"btn", "ghost", "active"}.issubset(btn_classes))
+        self.assertEqual(parser.adv_btn_attrs.get("aria-expanded"), "true")
+        self.assertEqual(parser.adv_btn_attrs.get("aria-controls"), "advancedBar")
+        self.assertEqual("".join(parser.adv_btn_text).strip(), "Options ▴")
+
+        # Options drawer and default Pi provider bar start open
+        self.assertIsNotNone(parser.adv_bar_attrs, "Expected #advancedBar region")
+        self.assertIn("open", parser.adv_bar_attrs.get("class", "").split())
+        self.assertEqual(parser.adv_bar_attrs.get("role"), "region")
+        self.assertEqual(parser.adv_bar_attrs.get("aria-label"), "Options")
+
+        self.assertIsNotNone(parser.pi_bar_attrs, "Expected #piBar inside #advancedBar")
+        self.assertIn("open", parser.pi_bar_attrs.get("class", "").split())
+
+        # CSS keeps #advancedBar visible when .open and non-shrinking inside flex body
+        self.assertIn("#advancedBar.open { display: flex; }", html_txt)
+        self.assertIn("flex-shrink: 0;", html_txt[html_txt.index("#advancedBar {"):html_txt.index("#advancedBar.open")])
+
+        # Toggle logic still collapses/expands cleanly and Phantom Mode still closes Options
+        self.assertIn('setAdvancedOpen(!advancedBar.classList.contains("open"));', html_txt)
+        self.assertIn('advToggleBtn.textContent = next ? "Options ▴" : "Options ▾";', html_txt)
+        self.assertIn("setAdvancedOpen(false);", html_txt)
+
 
 class ContainerRuntimeTests(unittest.TestCase):
     def test_browserlib_chromium_args_native_and_container(self):

@@ -1696,6 +1696,7 @@
       gap: 8px;
       padding-top: 2px;
     }
+    #piDefaultsNote:empty { display: none; }
     #piDefaultsNote strong { color: #e0f2fe; font-weight: 600; }
     #piDefaultsNote.warn { color: var(--amber); }
     #piDefaultsNote.warn strong { color: var(--amber); }
@@ -1785,6 +1786,7 @@
 
     /* Collapsible Options panel (Pi settings + Run options) */
     #advancedBar {
+      flex-shrink: 0;
       display: none;
       flex-direction: column;
       gap: 8px;
@@ -3291,7 +3293,7 @@
         </div>
       </div>
       <div class="ctrl-row ctrl-actions">
-        <button id="advToggleBtn" class="btn ghost" type="button" aria-expanded="false" aria-controls="advancedBar" title="Show or hide Pi provider, model, thinking, sampling &amp; run options">Options ▾</button>
+        <button id="advToggleBtn" class="btn ghost active" type="button" aria-expanded="true" aria-controls="advancedBar" title="Show or hide Pi provider, model, thinking, sampling &amp; run options">Options ▴</button>
         <button id="launchBtn" class="btn primary" type="button">Launch 24 Worlds (4x)</button>
         <button id="stopBtn" class="btn danger" type="button">Stop All</button>
         <button id="finalizeBtn" class="btn ghost" type="button" title="Build contact-sheet.png, benchmark-stats.json, showcase MP4s &amp; highlight-reel.mp4">Finalize</button>
@@ -3350,8 +3352,8 @@
     </div>
   </div>
 
-  <div id="advancedBar" role="region" aria-label="Options">
-    <div id="piBar">
+  <div id="advancedBar" class="open" role="region" aria-label="Options">
+    <div id="piBar" class="open">
       <div id="piSourceMeta" class="pi-meta"><strong>Pi models.json</strong> — checking ~/.pi/agent/models.json…</div>
       <div class="pi-fields">
         <div class="field" title="Choose a CLI engine (Codex, Agy, Gemini, Claude) or a Pi models.json provider">
@@ -8967,6 +8969,7 @@
       if (readInitialPhantomPreference()) {
         phantomMode = true;
         document.body.classList.add("phantom-mode");
+        setAdvancedOpen(false);
         if (phantomModeBtn) {
           phantomModeBtn.classList.add("active");
           phantomModeBtn.setAttribute("aria-pressed", "true");
