@@ -378,6 +378,7 @@ def inspect_run_dir(run_dir, rel_prefix):
         "output_tokens": totals.get("output_tokens", 0),
         "parallel_tok_s": totals.get("parallel_tok_s", 0.0),
         "duration_label": totals.get("duration_label", ""),
+        **({"cost_usd": totals["cost_usd"], "cost_label": totals.get("cost_label", ""), "cost_source": totals.get("cost_source", "")} if totals.get("cost_usd") is not None else {}),
     }
 
 

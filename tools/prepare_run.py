@@ -28,6 +28,7 @@ SHARED_FILES = [
     "worlds.json",
     ".gitignore",
     "tools/catalog.py",
+    "tools/pricing.py",
     "tools/build_log.py",
     "tools/agent_events.py",
     "tools/browserlib.py",

@@ -21,6 +21,10 @@ except Exception:
     tiktoken = None
 
 import catalog
+try:
+    import pricing as _pricing_mod
+except ImportError:
+    _pricing_mod = None
 
 
 def load_token_counter():
@@ -322,11 +326,33 @@ def compile_stats(root=ROOT):
             else round(float(tel.get("max_call_s") or 0.0), 1)
         )
 
+        scene_model = str(w.get("model") or tel.get("model") or run_cfg.get("model") or "unknown").strip() or "unknown"
+        scene_provider = str(
+            w.get("provider")
+            or tel.get("provider")
+            or (run_cfg.get("sampling") or {}).get("provider")
+            or w.get("backend")
+            or ""
+        ).strip()
+        scene_cost = (
+            _pricing_mod.compute_usage_cost(
+                input_tokens,
+                output_tokens,
+                cache_tokens,
+                model=scene_model,
+                provider=scene_provider,
+                provider_cost_usd=tel.get("provider_cost_usd") or tel.get("cost_usd"),
+                root=root,
+            )
+            if _pricing_mod is not None
+            else None
+        )
+
         scene_entry = {
             "id": name,
             "index": index,
             "title": title,
-            "model": run_cfg.get("model", "unknown"),
+            "model": scene_model,
             "rendered_voxels": count,
             "output_tokens": output_tokens,
             "output_tokens_source": (
@@ -342,6 +368,8 @@ def compile_stats(root=ROOT):
             "input_tokens": input_tokens,
             "cache_read_tokens": cache_tokens,
             "cache_hit_ratio": cache_hit_ratio,
+            **({"cost_usd": scene_cost["cost_usd"], "cost_label": scene_cost["cost_label"], "cost_source": scene_cost["cost_source"]} if scene_cost else {}),
+            **({"pricing": scene_cost["pricing"]} if (scene_cost and scene_cost.get("pricing")) else {}),
             "model_call_seconds": round(model_seconds),
             "decode_seconds": round(decode_seconds),
             "prefill_seconds": round(prefill_seconds, 2),
@@ -475,6 +503,71 @@ def compile_stats(root=ROOT):
     rate_lo = min(per_agent_rates) if per_agent_rates else 0.0
     rate_hi = max(per_agent_rates) if per_agent_rates else 0.0
 
+    hybrid_summary = None
+    if mode == "hybrid":
+        tel_coord = telem_raw.get("coordinator") or telem_raw.get("lead_engine") or {}
+        tel_hyb = telem_raw.get("hybrid") if isinstance(telem_raw.get("hybrid"), dict) else {}
+        coord_tok = int(tel_hyb.get("coordinator_tokens") or tel_coord.get("output") or 0)
+        worker_tok = int(tel_hyb.get("worker_tokens") or total_output)
+        tot_hyb_tok = coord_tok + worker_tok
+        coord_s = float(tel_hyb.get("coordinator_seconds") or tel_coord.get("active_wall") or shared_seconds or 0.0)
+        rev_count = int(tel_hyb.get("revisions_requested") or 0)
+        rev_path = root / "plan" / "review.json"
+        if rev_count == 0 and rev_path.is_file():
+            try:
+                rev_obj = json.loads(rev_path.read_text(encoding="utf-8"))
+                wmap = rev_obj.get("worlds") if isinstance(rev_obj, dict) else {}
+                if isinstance(wmap, dict):
+                    rev_count = sum(
+                        1 for v in wmap.values()
+                        if isinstance(v, dict) and str(v.get("status") or "").strip().lower() == "revise"
+                    )
+            except Exception:
+                pass
+        hybrid_summary = {
+            "coordinator_model": str(
+                run_cfg.get("coordinator_model")
+                or tel_hyb.get("coordinator_model")
+                or tel_coord.get("model")
+                or ""
+            ).strip(),
+            "coordinator_backend": str(
+                run_cfg.get("coordinator_backend")
+                or tel_hyb.get("coordinator_backend")
+                or tel_coord.get("backend")
+                or ""
+            ).strip(),
+            "coordinator_tokens": coord_tok,
+            "worker_tokens": worker_tok,
+            "coordinator_share_pct": round(100.0 * coord_tok / tot_hyb_tok, 1) if tot_hyb_tok > 0 else 0.0,
+            "coordinator_seconds": round(coord_s, 1),
+            "revisions_requested": rev_count,
+        }
+        if _pricing_mod is not None and (coord_tok or int(tel_coord.get("input") or 0) or int(tel_coord.get("cache") or 0)):
+            coord_cost = _pricing_mod.compute_usage_cost(
+                int(tel_coord.get("input") or 0),
+                coord_tok,
+                int(tel_coord.get("cache") or 0),
+                model=hybrid_summary["coordinator_model"] or run_cfg.get("model") or "",
+                provider=str(tel_coord.get("provider") or hybrid_summary["coordinator_backend"] or ""),
+                provider_cost_usd=tel_coord.get("provider_cost_usd") or tel_coord.get("cost_usd"),
+                root=root,
+            )
+            if coord_cost:
+                hybrid_summary["coordinator_cost_usd"] = coord_cost["cost_usd"]
+                hybrid_summary["coordinator_cost_label"] = coord_cost["cost_label"]
+                hybrid_summary["coordinator_cost_source"] = coord_cost["cost_source"]
+
+    cost_items = list(scenes)
+    if mode == "hybrid" and hybrid_summary and "coordinator_cost_usd" in hybrid_summary:
+        cost_items.append(
+            {
+                "cost_usd": hybrid_summary["coordinator_cost_usd"],
+                "cost_source": hybrid_summary.get("coordinator_cost_source", ""),
+            }
+        )
+    run_cost_summary = _pricing_mod.summarize_costs(cost_items) if _pricing_mod is not None else None
+
     telemetry = {
         "source": telem_raw.get("source") or f"Session usage logs + timing records for {n} scene-author agents",
         "excluded": "lead/orchestration session and media tooling are not included in scene-author totals",
@@ -525,6 +618,16 @@ def compile_stats(root=ROOT):
             "input_tokens": total_input,
             "cache_read_tokens": total_cache,
             "cache_hit_ratio": overall_cache_hit,
+            **(
+                {
+                    "cost_usd": run_cost_summary["cost_usd"],
+                    "cost_label": run_cost_summary["cost_label"],
+                    "cost_source": run_cost_summary["cost_source"],
+                    **({"pricing": run_cost_summary["pricing"]} if run_cost_summary.get("pricing") else {}),
+                }
+                if run_cost_summary
+                else {}
+            ),
             "model_call_seconds": round(total_model_seconds),
             "model_call_label": label(total_model_seconds),
             "decode_seconds": round(total_decode_seconds),
@@ -577,46 +680,6 @@ def compile_stats(root=ROOT):
             else "Instanced voxel cuboids submitted to the renderer in each final world (world.count / __VOXEL_BENCH__.count), counted once across shadow/reflection passes."
         )
     )
-    hybrid_summary = None
-    if mode == "hybrid":
-        tel_coord = telem_raw.get("coordinator") or telem_raw.get("lead_engine") or {}
-        tel_hyb = telem_raw.get("hybrid") if isinstance(telem_raw.get("hybrid"), dict) else {}
-        coord_tok = int(tel_hyb.get("coordinator_tokens") or tel_coord.get("output") or 0)
-        worker_tok = int(tel_hyb.get("worker_tokens") or total_output)
-        tot_hyb_tok = coord_tok + worker_tok
-        coord_s = float(tel_hyb.get("coordinator_seconds") or tel_coord.get("active_wall") or shared_seconds or 0.0)
-        rev_count = int(tel_hyb.get("revisions_requested") or 0)
-        rev_path = root / "plan" / "review.json"
-        if rev_count == 0 and rev_path.is_file():
-            try:
-                rev_obj = json.loads(rev_path.read_text(encoding="utf-8"))
-                wmap = rev_obj.get("worlds") if isinstance(rev_obj, dict) else {}
-                if isinstance(wmap, dict):
-                    rev_count = sum(
-                        1 for v in wmap.values()
-                        if isinstance(v, dict) and str(v.get("status") or "").strip().lower() == "revise"
-                    )
-            except Exception:
-                pass
-        hybrid_summary = {
-            "coordinator_model": str(
-                run_cfg.get("coordinator_model")
-                or tel_hyb.get("coordinator_model")
-                or tel_coord.get("model")
-                or ""
-            ).strip(),
-            "coordinator_backend": str(
-                run_cfg.get("coordinator_backend")
-                or tel_hyb.get("coordinator_backend")
-                or tel_coord.get("backend")
-                or ""
-            ).strip(),
-            "coordinator_tokens": coord_tok,
-            "worker_tokens": worker_tok,
-            "coordinator_share_pct": round(100.0 * coord_tok / tot_hyb_tok, 1) if tot_hyb_tok > 0 else 0.0,
-            "coordinator_seconds": round(coord_s, 1),
-            "revisions_requested": rev_count,
-        }
 
     stats = {
         "benchmark": bench_name,
@@ -673,6 +736,16 @@ def compile_stats(root=ROOT):
             "input_tokens": total_input,
             "cache_read_tokens": total_cache,
             "cache_hit_ratio": overall_cache_hit,
+            **(
+                {
+                    "cost_usd": run_cost_summary["cost_usd"],
+                    "cost_label": run_cost_summary["cost_label"],
+                    "cost_source": run_cost_summary["cost_source"],
+                    **({"pricing": run_cost_summary["pricing"]} if run_cost_summary.get("pricing") else {}),
+                }
+                if run_cost_summary
+                else {}
+            ),
             "model_call_seconds_total": round(total_model_seconds),
             "model_call_label": label(total_model_seconds),
             "agent_team_wall_seconds": round(agent_team_wall),
@@ -704,9 +777,10 @@ def compile_stats(root=ROOT):
     }
     (root / "benchmark-stats.json").write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
     unit_label = "bitmap px" if (is_bitmap or is_iso) else "voxels"
+    cost_bit = f" · est. {run_cost_summary['cost_label']} ({run_cost_summary['cost_source']})" if run_cost_summary else ""
     print(
         f"Wrote benchmark-stats.json · {n} worlds ({parallel_agents} parallel, mode={mode}) · "
-        f"{stats['totals']['rendered_voxels']:,} {unit_label} · {total_output:,} tok · "
+        f"{stats['totals']['rendered_voxels']:,} {unit_label} · {total_output:,} tok{cost_bit} · "
         f"{stats['totals']['model_tok_s_per_agent']} tok/s/agent · "
         f"{stats['totals']['parallel_tok_s']} tok/s parallel (peak {stats['totals']['peak_parallel_tok_s']}) · "
         f"KV hit {overall_cache_hit*100:.1f}% · eff {conc['concurrency_efficiency']*100:.1f}%"

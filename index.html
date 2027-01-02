@@ -934,6 +934,7 @@
         if (t.parallel_tok_s) parts.push(`${Number(t.parallel_tok_s).toFixed(1)} tok/s parallel`);
         if (t.peak_parallel_tok_s) parts.push(`peak ${Number(t.peak_parallel_tok_s).toFixed(1)} tok/s`);
         if (t.cache_hit_ratio) parts.push(`KV ${(t.cache_hit_ratio * 100).toFixed(1)}%`);
+        if (t.cost_label) parts.push(`est. ${t.cost_label}`);
         parts.push(`${t.console_errors || 0} console errors`);
         headerSub.textContent = parts.join(" · ");
       } else if (blindMode) {
@@ -994,6 +995,7 @@
             pills.push(`<span class="mini-stat">${(st.rendered_voxels || 0).toLocaleString()} ${isPoly ? "el" : (isBmp ? "px" : "vox")}</span>`);
           }
           pills.push(`<span class="mini-stat">${((st.output_tokens || 0) / 1000).toFixed(1)}k tok</span>`);
+          if (st.cost_label) pills.push(`<span class="mini-stat">${st.cost_label}</span>`);
           if (perWorldMapSize) pills.push(`<span class="mini-stat">${perWorldMapSize}</span>`);
           if (st.duration_label) pills.push(`<span class="mini-stat">${st.duration_label}</span>`);
           if (st.fps_median) pills.push(`<span class="mini-stat">${st.fps_median} fps</span>`);

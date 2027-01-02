@@ -429,9 +429,14 @@ def render_sheet(
     peak_txt = f"  ·  peak {peak_rate:.1f} tok/s" if peak_rate else ""
     cache_pct = totals.get("cache_hit_ratio")
     cache_txt = f"  ·  KV hit {cache_pct * 100:.1f}%" if isinstance(cache_pct, (int, float)) and cache_pct > 0 else ""
+    cost_lbl = str(totals.get("cost_label") or "").strip()
+    if not cost_lbl and totals.get("cost_usd") is not None:
+        c_val = float(totals["cost_usd"])
+        cost_lbl = f"${c_val:.2f}" if c_val >= 1.0 else (f"${c_val:.3f}" if c_val >= 0.005 else f"${c_val:.4f}")
+    cost_txt = f"  ·  est. {cost_lbl}" if cost_lbl else ""
     sub_rt = (
         f"{parallel_agents} agents × {totals.get('model_tok_s_per_agent', 0.0):.1f} tok/s each"
-        f"{peak_txt}{cache_txt}  ·  {totals.get('model_calls', 0)} calls"
+        f"{peak_txt}{cache_txt}{cost_txt}  ·  {totals.get('model_calls', 0)} calls"
     )
     draw.text((2404, 202), fit_text(draw, sub_rt, menlo(13), W - MX - 2404), font=menlo(13), fill=(150, 162, 184))
 
@@ -498,6 +503,8 @@ def render_sheet(
         parts.append((f"{scene.get('output_tokens', 0):,}", WHITE, "tok" if compact else "output tokens"))
         if scene.get("model_tok_s"):
             parts.append((f"{scene['model_tok_s']:.1f}", WHITE, "tok/s"))
+        if scene.get("cost_label"):
+            parts.append((scene["cost_label"], accent_gold, ""))
         parts.append((f"{scene_errs}", GREEN if scene_errs == 0 else (255, 130, 120), "err" if compact else "errors"))
 
         px = x + 1

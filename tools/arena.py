@@ -13,6 +13,7 @@ Usage:
 import argparse
 import collections
 import contextlib
+import copy
 import html as html_lib
 import json
 import os
@@ -42,6 +43,7 @@ import catalog
 import compare_video
 import judge
 import prepare_run
+import pricing
 
 ROOT = catalog.ROOT
 MAX_AGENTS = 24
@@ -478,6 +480,32 @@ def _summarize_local_run(root, run_dir, source, cat_data=None):
     _, run_tags = judge._extract_run_tags(stats_obj, run_cfg, worlds, cat_data, run_dir=run_dir)
     iso_map_size, _ = judge._detect_iso_map_sizes(run_dir, run_cfg, worlds) if run_track == "iso" else ("", {})
 
+    cost_usd = None
+    cost_label = ""
+    cost_source = ""
+    if totals.get("cost_usd") is not None:
+        try:
+            cost_usd = round(float(totals["cost_usd"]), 6)
+            cost_label = str(totals.get("cost_label") or pricing.format_cost_usd(cost_usd))
+            cost_source = str(totals.get("cost_source") or "api")
+        except (TypeError, ValueError):
+            cost_usd = None
+    elif output_tokens or input_tokens or cache_tokens:
+        run_prov = str(sampling.get("provider") or "").strip()
+        est = pricing.compute_usage_cost(
+            input_tokens,
+            output_tokens,
+            cache_tokens,
+            model=model,
+            provider=run_prov,
+            root=root,
+            allow_network=False,
+        )
+        if est:
+            cost_usd = est["cost_usd"]
+            cost_label = est["cost_label"]
+            cost_source = est["cost_source"]
+
     return {
         "run_id": str(run_cfg.get("run") or stats_obj.get("run") or run_dir.name),
         "dir_name": run_dir.name,
@@ -503,6 +531,7 @@ def _summarize_local_run(root, run_dir, source, cat_data=None):
         "output_tokens": output_tokens,
         "input_tokens": input_tokens,
         "cache_read_tokens": cache_tokens,
+        **({"cost_usd": cost_usd, "cost_label": cost_label, "cost_source": cost_source} if cost_usd is not None else {}),
         "parallel_tok_s": round(parallel_tok_s, 1),
         "peak_parallel_tok_s": round(peak_parallel_tok_s, 1),
         "prefill_tok_s": round(prefill_tok_s, 1),
@@ -714,8 +743,118 @@ def pi_models_candidates(root=ROOT, explicit_path=None):
     return unique
 
 
-def load_pi_models(root=ROOT, explicit_path=None):
-    """Load safe provider + model metadata from Pi's models.json (never exposes apiKey/headers)."""
+_PI_CLI_MODELS_CACHE = {"ts": 0.0, "key": None, "providers": None}
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def _parse_pi_size_tokens(text):
+    m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)\s*([KMG]?)", str(text or "").strip(), re.I)
+    if not m:
+        return None
+    val = float(m.group(1))
+    unit = m.group(2).upper()
+    mult = {"": 1, "K": 1000, "M": 1000000, "G": 1000000000}[unit]
+    return int(round(val * mult))
+
+
+def _parse_pi_list_models_output(text):
+    """Parse `pi --list-models` fixed-width table into provider dicts (preserving spaces in provider names)."""
+    cleaned_lines = [_ANSI_RE.sub("", ln).rstrip() for ln in (text or "").splitlines() if ln.strip()]
+    header_idx = None
+    col_names = []
+    col_starts = []
+    for idx, ln in enumerate(cleaned_lines):
+        tokens = list(re.finditer(r"\S+", ln))
+        lows = [t.group(0).lower() for t in tokens]
+        if len(lows) >= 2 and lows[0] == "provider" and "model" in lows[1:]:
+            header_idx = idx
+            col_names = lows
+            col_starts = [t.start() for t in tokens]
+            break
+    if header_idx is None:
+        return []
+
+    providers_map = {}
+    provider_order = []
+    for ln in cleaned_lines[header_idx + 1 :]:
+        if set(ln.strip()) <= {"-", "=", "─"}:
+            continue
+        row = {}
+        for i, cname in enumerate(col_names):
+            start = col_starts[i]
+            end = col_starts[i + 1] if i + 1 < len(col_starts) else len(ln)
+            row[cname] = ln[start:end].strip() if start < len(ln) else ""
+        pid = row.get("provider", "").strip()
+        mid = row.get("model", "").strip()
+        if not pid or not mid:
+            continue
+        if pid not in providers_map:
+            providers_map[pid] = {"id": pid, "name": pid, "api": "pi-cli", "models": [], "_seen": set()}
+            provider_order.append(pid)
+        p_entry = providers_map[pid]
+        if mid in p_entry["_seen"]:
+            continue
+        p_entry["_seen"].add(mid)
+        thinking_raw = row.get("thinking", "").strip().lower()
+        reasoning = thinking_raw in ("yes", "true", "1")
+        ctx = _parse_pi_size_tokens(row.get("context"))
+        defaults = catalog.resolve_model_defaults(mid)
+        p_entry["models"].append(
+            {
+                "id": mid,
+                "name": mid,
+                "reasoning": reasoning,
+                "contextWindow": ctx,
+                "defaults": defaults,
+            }
+        )
+
+    out = []
+    for pid in provider_order:
+        p = providers_map[pid]
+        p.pop("_seen", None)
+        out.append(p)
+    return out
+
+
+def discover_pi_cli_models(search_path=None, timeout=6.0, force_refresh=False):
+    """Discover all active Pi providers & models (built-in + auth.json + models.json) via `pi --list-models`."""
+    sp = search_path or _cli_search_path()
+    cache_key = (sp, os.environ.get("PI_CODING_AGENT_DIR") or "")
+    now = time.monotonic()
+    with _ENGINE_MODELS_LOCK:
+        if (
+            not force_refresh
+            and _PI_CLI_MODELS_CACHE["providers"] is not None
+            and _PI_CLI_MODELS_CACHE["key"] == cache_key
+            and (now - _PI_CLI_MODELS_CACHE["ts"]) < ENGINE_MODELS_TTL_S
+        ):
+            return copy.deepcopy(_PI_CLI_MODELS_CACHE["providers"])
+
+    pi_bin = shutil.which("pi", path=sp)
+    if not pi_bin:
+        return []
+    providers = []
+    try:
+        env = dict(os.environ)
+        env["PATH"] = sp
+        res = subprocess.run([pi_bin, "--list-models"], capture_output=True, text=True, timeout=timeout, env=env)
+        if res.returncode == 0 and (res.stdout or "").strip():
+            providers = _parse_pi_list_models_output(res.stdout)
+    except Exception:
+        providers = []
+
+    with _ENGINE_MODELS_LOCK:
+        _PI_CLI_MODELS_CACHE["ts"] = time.monotonic()
+        _PI_CLI_MODELS_CACHE["key"] = cache_key
+        _PI_CLI_MODELS_CACHE["providers"] = copy.deepcopy(providers)
+    return providers
+
+
+def load_pi_models(root=ROOT, explicit_path=None, include_cli=None, force_refresh=False):
+    """Load safe provider + model metadata from Pi's models.json and `pi --list-models` (never exposes apiKey/headers)."""
+    if include_cli is None:
+        include_cli = explicit_path is None
     chosen = None
     for candidate in pi_models_candidates(root, explicit_path):
         try:
@@ -725,86 +864,117 @@ def load_pi_models(root=ROOT, explicit_path=None):
         except OSError:
             continue
 
-    if not chosen:
-        return {
-            "found": False,
-            "path": None,
-            "searched": [str(p) for p in pi_models_candidates(root, explicit_path)],
-            "providers": [],
-            "error": None,
-        }
-
-    try:
-        raw = json.loads(chosen.read_text(encoding="utf-8"))
-    except Exception as exc:
-        return {
-            "found": True,
-            "path": str(chosen),
-            "searched": [str(p) for p in pi_models_candidates(root, explicit_path)],
-            "providers": [],
-            "error": f"{type(exc).__name__}: {exc}",
-        }
-
-    raw_providers = raw.get("providers") if isinstance(raw, dict) else {}
+    parse_error = None
     providers = []
-    if isinstance(raw_providers, dict):
-        for pid, pcfg in raw_providers.items():
-            if not isinstance(pcfg, dict):
-                continue
-            models_out = []
-            for m in pcfg.get("models") or []:
-                if isinstance(m, str) and m.strip():
-                    mid = m.strip()
-                    models_out.append(
-                        {
-                            "id": mid,
-                            "name": mid,
-                            "reasoning": False,
-                            "contextWindow": None,
-                            "defaults": catalog.resolve_model_defaults(mid),
-                        }
-                    )
-                elif isinstance(m, dict) and m.get("id"):
-                    mid = str(m["id"]).strip()
-                    mname = str(m.get("name") or mid)
-                    defaults = catalog.resolve_model_defaults(f"{mid} {mname}")
-                    # Honor any explicit sampling overrides declared in models.json
-                    temp_val = m.get("temperature")
-                    top_p_val = m.get("top_p", m.get("topP"))
-                    top_k_val = m.get("top_k", m.get("topK"))
-                    think_val = m.get("thinking")
-                    if isinstance(temp_val, (int, float)):
-                        defaults["temperature"] = float(temp_val)
-                    if isinstance(top_p_val, (int, float)):
-                        defaults["top_p"] = float(top_p_val)
-                    if isinstance(top_k_val, int):
-                        defaults["top_k"] = int(top_k_val)
-                    if isinstance(think_val, str) and think_val.strip().lower() in VALID_THINKING:
-                        defaults["thinking"] = think_val.strip().lower()
-                    models_out.append(
-                        {
-                            "id": mid,
-                            "name": mname,
-                            "reasoning": bool(m.get("reasoning", False)),
-                            "contextWindow": m.get("contextWindow"),
-                            "defaults": defaults,
-                        }
-                    )
-            providers.append(
-                {
-                    "id": str(pid),
-                    "name": str(pcfg.get("name") or pid),
-                    "api": str(pcfg.get("api") or ""),
-                    "models": models_out,
-                }
-            )
+    if chosen:
+        try:
+            raw = json.loads(chosen.read_text(encoding="utf-8"))
+        except Exception as exc:
+            parse_error = f"{type(exc).__name__}: {exc}"
+            raw = {}
+        raw_providers = raw.get("providers") if isinstance(raw, dict) else {}
+        if isinstance(raw_providers, dict):
+            for pid, pcfg in raw_providers.items():
+                if not isinstance(pcfg, dict):
+                    continue
+                models_out = []
+                for m in pcfg.get("models") or []:
+                    if isinstance(m, str) and m.strip():
+                        mid = m.strip()
+                        models_out.append(
+                            {
+                                "id": mid,
+                                "name": mid,
+                                "reasoning": False,
+                                "contextWindow": None,
+                                "defaults": catalog.resolve_model_defaults(mid),
+                            }
+                        )
+                    elif isinstance(m, dict) and m.get("id"):
+                        mid = str(m["id"]).strip()
+                        mname = str(m.get("name") or mid)
+                        defaults = catalog.resolve_model_defaults(f"{mid} {mname}")
+                        # Honor any explicit sampling overrides declared in models.json
+                        temp_val = m.get("temperature")
+                        top_p_val = m.get("top_p", m.get("topP"))
+                        top_k_val = m.get("top_k", m.get("topK"))
+                        think_val = m.get("thinking")
+                        if isinstance(temp_val, (int, float)):
+                            defaults["temperature"] = float(temp_val)
+                        if isinstance(top_p_val, (int, float)):
+                            defaults["top_p"] = float(top_p_val)
+                        if isinstance(top_k_val, int):
+                            defaults["top_k"] = int(top_k_val)
+                        if isinstance(think_val, str) and think_val.strip().lower() in VALID_THINKING:
+                            defaults["thinking"] = think_val.strip().lower()
+                        models_out.append(
+                            {
+                                "id": mid,
+                                "name": mname,
+                                "reasoning": bool(m.get("reasoning", False)),
+                                "contextWindow": m.get("contextWindow"),
+                                "defaults": defaults,
+                            }
+                        )
+                providers.append(
+                    {
+                        "id": str(pid),
+                        "name": str(pcfg.get("name") or pid),
+                        "api": str(pcfg.get("api") or ""),
+                        "models": models_out,
+                    }
+                )
 
+    cli_discovered = False
+    if include_cli:
+        cli_providers = discover_pi_cli_models(force_refresh=force_refresh)
+        if cli_providers:
+            cli_discovered = True
+            by_pid = {p["id"]: p for p in providers}
+            extra_providers = []
+            for cp in cli_providers:
+                pid = cp["id"]
+                if pid in by_pid:
+                    existing = by_pid[pid]
+                    existing_by_id = {m["id"]: m for m in existing.get("models") or []}
+                    for cm in cp.get("models") or []:
+                        if cm["id"] in existing_by_id:
+                            ex_m = existing_by_id[cm["id"]]
+                            if ex_m.get("contextWindow") is None and cm.get("contextWindow") is not None:
+                                ex_m["contextWindow"] = cm["contextWindow"]
+                            if not ex_m.get("reasoning") and cm.get("reasoning"):
+                                ex_m["reasoning"] = True
+                        else:
+                            existing["models"].append(cm)
+                            existing_by_id[cm["id"]] = cm
+                else:
+                    extra_providers.append(cp)
+            extra_providers.sort(key=lambda p: p["id"].lower())
+            providers.extend(extra_providers)
+
+    # Attach safe unit pricing metadata (from Pi models.json/models-store.json or cached OpenRouter) to each model
+    for prov in providers:
+        pid = prov.get("id") or ""
+        for m in prov.get("models") or []:
+            if "cost" not in m:
+                pr = pricing.resolve_model_pricing(
+                    m.get("id") or "",
+                    provider=pid,
+                    root=root,
+                    explicit_models_path=explicit_path,
+                    allow_network=False,
+                )
+                if pr:
+                    m["cost"] = pr
+
+    found = bool(chosen is not None or providers)
     return {
-        "found": True,
-        "path": str(chosen),
+        "found": found,
+        "path": str(chosen) if chosen else ("pi --list-models" if cli_discovered else None),
+        "cli_discovered": cli_discovered,
         "searched": [str(p) for p in pi_models_candidates(root, explicit_path)],
         "providers": providers,
-        "error": None,
+        "error": parse_error,
     }
 
 
@@ -1020,7 +1190,7 @@ def _refresh_agy_models_async(search_path):
 def load_engine_models(root=ROOT, pi_models_path=None, force_refresh=False, fast_only=False):
     now = time.monotonic()
     sp = _cli_search_path()
-    pi_data = load_pi_models(root, pi_models_path)
+    pi_data = load_pi_models(root, pi_models_path, force_refresh=force_refresh)
     with _ENGINE_MODELS_LOCK:
         agy_cached = _AGY_MODELS_CACHE["data"]
         agy_fresh = agy_cached is not None and (now - _AGY_MODELS_CACHE["ts"]) < ENGINE_MODELS_TTL_S and not force_refresh
@@ -1750,8 +1920,17 @@ def _usage_from_dict(u):
     # OpenAI / Codex reports `input_tokens` inclusive of `cached_input_tokens`
     if "cached_input_tokens" in u and cache and inp >= cache:
         uncached_inp = max(0, inp - cache) + cache_write
-    if out or uncached_inp or cache:
-        return {"output": out, "input": uncached_inp, "cache": cache}
+    cost_usd = None
+    raw_cost = u.get("cost")
+    if isinstance(raw_cost, dict):
+        cost_usd = pricing._safe_float(raw_cost.get("total"))
+    if cost_usd is None:
+        cost_usd = pricing._safe_float(u.get("total_cost_usd") or u.get("cost_usd"))
+    if out or uncached_inp or cache or (cost_usd is not None and cost_usd > 0):
+        res = {"output": out, "input": uncached_inp, "cache": cache}
+        if cost_usd is not None and cost_usd > 0:
+            res["cost_usd"] = round(cost_usd, 6)
+        return res
     return None
 
 
@@ -1989,6 +2168,12 @@ def parse_stream_event(raw_line, *, json_only=False):
     if ev_type == "result":
         res_obj = obj.get("result") if isinstance(obj.get("result"), dict) else {}
         u = _usage_from_dict(obj.get("usage") or res_obj.get("usage"))
+        top_cost = pricing._safe_float(obj.get("total_cost_usd") or res_obj.get("total_cost_usd"))
+        if top_cost is not None and top_cost > 0:
+            if u is None:
+                u = {"output": 0, "input": 0, "cache": 0, "cost_usd": round(top_cost, 6)}
+            elif "cost_usd" not in u:
+                u["cost_usd"] = round(top_cost, 6)
         res_status = str(res_obj.get("status") or "").strip().upper()
         is_err = bool(obj.get("is_error")) or res_status in ("ERROR", "FAILED", "CANCELLED") or bool(res_obj.get("error"))
         if is_err:
@@ -2314,6 +2499,7 @@ class AgentSlot:
         self.line_buf = ""
         self.input_tokens = 0
         self.cache_read_tokens = 0
+        self.provider_cost_usd = 0.0
         self.calls = 0
         self.passes = 0
         self.rendered_voxels = 0
@@ -2509,6 +2695,8 @@ class AgentSlot:
                             self.input_tokens = u["input"]
                         if u["cache"] > self.cache_read_tokens:
                             self.cache_read_tokens = u["cache"]
+                        if u.get("cost_usd") and u["cost_usd"] > self.provider_cost_usd:
+                            self.provider_cost_usd = float(u["cost_usd"])
                     else:
                         self.calls += 1
                         turn_chars = self.turn_chars
@@ -2537,6 +2725,8 @@ class AgentSlot:
                         self._reconcile_window(turn_start, turn_chars, turn_out, now_mono)
                         self.input_tokens += u["input"]
                         self.cache_read_tokens += u["cache"]
+                        if u.get("cost_usd"):
+                            self.provider_cost_usd += float(u["cost_usd"])
                     self.turn_started_mono = None
                     self.turn_has_start_ts = False
                     self.turn_first_delta_mono = None
@@ -2657,6 +2847,7 @@ class AgentSlot:
                 "input_tokens": self.input_tokens,
                 "cache_read_tokens": self.cache_read_tokens,
                 "cache_hit_ratio": cache_hit,
+                "provider_cost_usd": round(self.provider_cost_usd, 6),
                 "calls": self.calls,
                 "passes": self.passes,
                 "rendered_voxels": self.rendered_voxels,
@@ -2852,7 +3043,36 @@ class ArenaManager:
             finished_mono = self.finished_mono
             history = list(self.history)
 
+        if not running and self.run_dir and not self.is_demo_run:
+            rdir = Path(self.run_dir)
+            for s in slots:
+                if not _is_lead_role(s.role) and not s.has_showcase:
+                    try:
+                        if (rdir / s.id / "showcase.mp4").is_file():
+                            s.has_showcase = True
+                    except OSError:
+                        pass
         agent_dicts = [s.to_dict(include_logs=include_logs, now_mono=now_mono) for s in slots]
+        for a in agent_dicts:
+            eff_m = a.get("model") or (self.coordinator_model if _is_lead_role(a.get("role")) else "") or model
+            eff_p = a.get("provider") or self.provider or a.get("backend") or backend
+            c_info = pricing.compute_usage_cost(
+                a["input_tokens"],
+                a["output_tokens"],
+                a["cache_read_tokens"],
+                model=eff_m,
+                provider=eff_p,
+                provider_cost_usd=a.get("provider_cost_usd"),
+                root=self.root,
+                allow_network=False,
+            )
+            if c_info:
+                a["cost_usd"] = c_info["cost_usd"]
+                a["cost_label"] = c_info["cost_label"]
+                a["cost_source"] = c_info["cost_source"]
+                if c_info.get("pricing"):
+                    a["pricing"] = c_info["pricing"]
+        run_cost_summary = pricing.summarize_costs(agent_dicts)
         agg_tok_s = round(sum(a["tok_s"] for a in agent_dicts), 1)
         end_mono = finished_mono if finished_mono is not None else now_mono
         paused_cur = max(0.0, now_mono - paused_since_mono) if (paused and paused_since_mono is not None) else 0.0
@@ -2986,6 +3206,10 @@ class ArenaManager:
             "total_prefill_tokens": total_prefill_in,
             "total_cache_tokens": total_cache,
             "cache_hit_ratio": cache_hit,
+            "cost_usd": run_cost_summary["cost_usd"] if run_cost_summary else None,
+            "cost_label": run_cost_summary["cost_label"] if run_cost_summary else "",
+            "cost_source": run_cost_summary["cost_source"] if run_cost_summary else "",
+            **({"pricing": run_cost_summary["pricing"]} if (run_cost_summary and run_cost_summary.get("pricing")) else {}),
             "auto_finalize": self.auto_finalize,
             "postproc": dict(self.postproc),
             "history": history,
@@ -3021,6 +3245,9 @@ class ArenaManager:
             "peak_tok_s": snap["peak_tok_s"],
             "mean_tok_s": snap["mean_tok_s"],
             "total_output_tokens": snap["total_output_tokens"],
+            "cost_usd": snap.get("cost_usd"),
+            "cost_label": snap.get("cost_label", ""),
+            "cost_source": snap.get("cost_source", ""),
             "elapsed_s": snap["elapsed_s"],
             "postproc_status": (snap.get("postproc") or {}).get("status", "idle"),
         }
@@ -3976,6 +4203,7 @@ class ArenaManager:
                         slot.line_buf = ""
                         slot.input_tokens = 0
                         slot.cache_read_tokens = 0
+                        slot.provider_cost_usd = 0.0
                         slot.calls = 0
                         slot.passes = 0
                         slot.rendered_voxels = 0
@@ -4876,6 +5104,9 @@ class ArenaManager:
                 "output": d["output_tokens"],
                 "input": d["input_tokens"],
                 "cache": d["cache_read_tokens"],
+                **({"provider_cost_usd": d["provider_cost_usd"]} if d.get("provider_cost_usd") else {}),
+                **({"model": s.model} if s.model else {}),
+                **({"provider": s.provider} if s.provider else {}),
                 "step_sum": round(step_sum, 3),
                 "decode_sum": round(decode_sum, 3),
                 "prefill_sum": round(pf_s, 3),
@@ -4938,7 +5169,11 @@ class ArenaManager:
         )
 
     def _scan_artifacts(self, run_dir):
-        return _scan_run_artifacts(run_dir)
+        rdir = Path(run_dir)
+        for s in self.slots:
+            if not _is_lead_role(s.role):
+                s.has_showcase = (rdir / s.id / "showcase.mp4").is_file()
+        return _scan_run_artifacts(rdir)
 
     def load_local_run(self, raw_path):
         """Load an existing local run directory from runs/ or examples/ into this session for review."""
@@ -5082,6 +5317,7 @@ class ArenaManager:
             slot.committed_output_tokens = slot.output_tokens
             slot.input_tokens = int(sc.get("input_tokens") or tel.get("input") or 0)
             slot.cache_read_tokens = int(sc.get("cache_read_tokens") or tel.get("cache") or 0)
+            slot.provider_cost_usd = float(tel.get("provider_cost_usd") or (sc.get("cost_usd") if sc.get("cost_source") == "provider" else 0.0) or 0.0)
             slot.calls = int(sc.get("model_calls") or tel.get("calls") or 0)
             slot.passes = int(sc.get("iterations") or tel.get("iterations") or 0)
             slot.model_call_seconds = float(tel.get("step_sum") or sc.get("model_call_seconds") or 0.0)
@@ -5123,7 +5359,7 @@ class ArenaManager:
             checks = ver.get("checks") or []
             if checks:
                 slot.logs.append(f"[verify] PASS · {', '.join(str(c) for c in checks)}")
-            slot.logs.append("// Click this pane -> 3D Preview to explore interactively, or Save PNG / Showcase MP4")
+            slot.logs.append("// Click this pane -> Preview to explore interactively, or Save PNG / Showcase MP4")
             slots.append(slot)
 
         wall_total = float(totals.get("agent_team_wall_seconds") or totals.get("duration_seconds") or 0.0)
@@ -6191,7 +6427,7 @@ def make_handler(manager, read_only_xr=False):
 
             page = (
                 "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
-                f"<title>3D Preview Unavailable — {title}</title>"
+                f"<title>Preview Unavailable — {title}</title>"
                 "<style>"
                 "html,body{height:100%;margin:0;background:#06080d;color:#eef3fb;"
                 "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,sans-serif;"
@@ -6206,7 +6442,7 @@ def make_handler(manager, read_only_xr=False):
                 ".hint{margin-top:14px;font-size:12px;color:#6f82a0;}"
                 "</style></head><body><div class='card'>"
                 f"<div class='badge'>{html_lib.escape(status)}</div>"
-                f"<h1>3D Preview Unavailable · {title}</h1>"
+                f"<h1>Preview Unavailable · {title}</h1>"
                 f"<p>{detail}</p>"
                 "<p class='hint'>Switch back to <strong>Live Stream</strong> to inspect the agent log.</p>"
                 "</div></body></html>"
@@ -6218,7 +6454,7 @@ def make_handler(manager, read_only_xr=False):
             self.end_headers()
             self.wfile.write(page)
 
-        def _serve_preview(self, sess, rel, xr=False, capture=False):
+        def _serve_preview(self, sess, rel, xr=False, capture=False, head_only=False):
             base = sess.run_dir or hub.root
             target = (base / rel).resolve()
             try:
@@ -6241,7 +6477,8 @@ def make_handler(manager, read_only_xr=False):
                         self.send_header("Content-Length", str(len(assembled)))
                         self.send_header("Cache-Control", "no-store")
                         self.end_headers()
-                        self.wfile.write(assembled)
+                        if not head_only:
+                            self.wfile.write(assembled)
                         return
                     self._send_preview_unavailable(sess, wid, rel)
                     return
@@ -6258,7 +6495,8 @@ def make_handler(manager, read_only_xr=False):
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
-                self.wfile.write(body)
+                if not head_only:
+                    self.wfile.write(body)
                 return
             ctype = {
                 ".html": "text/html; charset=utf-8",
@@ -6272,7 +6510,7 @@ def make_handler(manager, read_only_xr=False):
                 ".css": "text/css; charset=utf-8",
                 ".md": "text/plain; charset=utf-8",
             }.get(ext, "application/octet-stream")
-            self._send_file_bytes(target, ctype)
+            self._send_file_bytes(target, ctype, head_only=head_only)
 
         def _send_file_bytes(self, target, ctype, head_only=False, download_name=None):
             size = target.stat().st_size
@@ -6407,6 +6645,28 @@ def make_handler(manager, read_only_xr=False):
             if path.startswith("/comparisons/"):
                 rel = unquote(path[len("/comparisons/") :])
                 self._serve_comparison_asset(rel, head_only=True)
+                return
+            if path.startswith("/preview/s/"):
+                rest = path[len("/preview/s/") :]
+                parts = rest.split("/", 1)
+                if len(parts) == 2 and parts[0] and parts[1]:
+                    sid, rel = unquote(parts[0]), unquote(parts[1]).lstrip("/")
+                    try:
+                        sess = hub.get_session(sid)
+                    except KeyError:
+                        self.send_error(HTTPStatus.NOT_FOUND)
+                        return
+                    self._serve_preview(sess, rel, head_only=True)
+                    return
+            if path.startswith("/preview/"):
+                rel = unquote(path[len("/preview/") :]).lstrip("/")
+                sid = self._query_session_id(parsed)
+                try:
+                    sess = hub.get_session(sid)
+                except KeyError:
+                    self.send_error(HTTPStatus.NOT_FOUND)
+                    return
+                self._serve_preview(sess, rel, head_only=True)
                 return
             self.send_error(HTTPStatus.NOT_FOUND)
 
@@ -6559,7 +6819,9 @@ def make_handler(manager, read_only_xr=False):
                 return
 
             if path == "/api/pi-models":
-                self._send_json(load_pi_models(hub.root, hub.pi_models_path))
+                qs = parse_qs(parsed.query)
+                refresh = (qs.get("refresh") or ["0"])[0].lower() in ("1", "true", "yes")
+                self._send_json(load_pi_models(hub.root, hub.pi_models_path, force_refresh=refresh))
                 return
 
             if path == "/api/engine-models":
@@ -7471,6 +7733,7 @@ def start_server(host="127.0.0.1", port=8765, manager=None, pi_models_path=None,
         hub = ArenaHub(manager.root, pi_models_path=manager.pi_models_path, initial_manager=manager)
     else:
         hub = ArenaHub(ROOT, pi_models_path=pi_models_path)
+    pricing.warm_openrouter_pricing_async(root=hub.root)
     server = _QuietThreadingHTTPServer((host, port), make_handler(hub))
     lan_ip = detect_lan_ip()
     if use_https:

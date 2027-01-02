@@ -40,7 +40,7 @@
     #sessionBar {
       flex-shrink: 0;
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       justify-content: space-between;
       gap: 6px 12px;
@@ -49,18 +49,27 @@
       border-bottom: 1px solid var(--border);
       z-index: 12;
       min-height: 40px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    #sessionBar::-webkit-scrollbar { display: none; }
+    #sessionBar.multi-sessions {
+      flex-wrap: wrap;
+      overflow-x: visible;
     }
     .session-tabs-wrap {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       gap: 6px;
       min-width: 0;
       flex: 1 1 auto;
-      overflow: visible;
+      overflow: hidden;
     }
     #sessionBar.multi-sessions .session-tabs-wrap {
       flex: 1 0 100%;
+      flex-wrap: wrap;
+      overflow: visible;
     }
     .session-tabs {
       display: contents;
@@ -232,13 +241,21 @@
     }
     .session-global {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       justify-content: flex-end;
       gap: 6px 8px;
       margin-left: auto;
       flex-shrink: 0;
       max-width: 100%;
+    }
+    #topRunIdPill {
+      max-width: 210px;
+      overflow: hidden;
+    }
+    #topRunIdPill .run-id-val {
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .session-global-text {
       font-family: var(--mono);
@@ -310,6 +327,49 @@
       border-color: rgba(52, 211, 153, 0.65);
       background: rgba(52, 211, 153, 0.16);
       color: #a7f3d0;
+    }
+    .session-util-btn.phantom {
+      border-color: rgba(148, 163, 184, 0.34);
+      background: rgba(148, 163, 184, 0.08);
+      color: #cbd5e1;
+    }
+    .session-util-btn.phantom:hover {
+      border-color: rgba(192, 132, 252, 0.58);
+      background: rgba(147, 51, 234, 0.16);
+      color: #f3e8ff;
+    }
+    .session-util-btn.phantom.active {
+      border-color: rgba(192, 132, 252, 0.78);
+      background: rgba(147, 51, 234, 0.26);
+      color: #f5f3ff;
+      box-shadow: 0 0 14px rgba(168, 85, 247, 0.32);
+    }
+    .pane-phantom-badge {
+      display: none;
+      color: #e9d5ff !important;
+      border-color: rgba(192, 132, 252, 0.45) !important;
+      background: rgba(147, 51, 234, 0.16) !important;
+    }
+    body.phantom-mode #modelField,
+    body.phantom-mode #piBar,
+    body.phantom-mode #topRunIdPill,
+    body.phantom-mode #runIdPill,
+    body.phantom-mode #ppRunId,
+    body.phantom-mode .pane-model-select,
+    body.phantom-mode .pane-model-input,
+    body.phantom-mode .pane-model-refresh {
+      display: none !important;
+    }
+    body.phantom-mode .pane-phantom-badge {
+      display: inline-flex;
+      align-items: center;
+    }
+    body.phantom-mode #exportModelField {
+      border-color: rgba(192, 132, 252, 0.58);
+      background: rgba(147, 51, 234, 0.14);
+    }
+    body.phantom-mode #exportModelField label {
+      color: #e9d5ff;
     }
     .runs-count-pill {
       font-family: var(--mono);
@@ -1066,11 +1126,10 @@
     header {
       flex-shrink: 0;
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px 18px;
-      padding: 10px 16px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+      padding: 9px 16px;
       border-bottom: 1px solid var(--border);
       background: rgba(8, 11, 18, 0.92);
       backdrop-filter: blur(14px);
@@ -1082,8 +1141,9 @@
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 12px 16px;
+      gap: 10px 16px;
       flex: 0 0 auto;
+      width: 100%;
       max-width: 100%;
     }
     .tok-hero {
@@ -1092,7 +1152,7 @@
       justify-content: center;
       padding-right: 14px;
       border-right: 1px solid var(--border);
-      min-width: 196px;
+      min-width: 210px;
       flex-shrink: 0;
     }
     .tok-eyebrow {
@@ -1195,9 +1255,12 @@
       background: rgba(139, 92, 246, 0.25);
       border: 1px solid rgba(167, 139, 250, 0.55);
     }
-    .prefill-active-pill.hidden { display: none; }
+    .prefill-active-pill.hidden {
+      visibility: hidden;
+      pointer-events: none;
+    }
     .tok-hero.prefill-hero {
-      min-width: 196px;
+      min-width: 255px;
     }
 
     .spark-wrap {
@@ -1216,7 +1279,7 @@
     }
     .kpi-strip {
       display: grid;
-      grid-template-columns: repeat(3, auto);
+      grid-template-columns: repeat(4, minmax(112px, auto));
       gap: 5px 14px;
       flex-shrink: 0;
     }
@@ -1245,14 +1308,15 @@
     .kpi-val.green { color: var(--green); }
     .kpi-val.violet { color: #c4b5fd; }
 
-    /* Top-right Launch Controls */
+    /* Top Launch Controls (fixed two-row band so live telemetry & buttons never reflow inputs) */
     .controls {
       display: flex;
       flex-direction: column;
-      align-items: flex-end;
+      align-items: stretch;
       justify-content: center;
       gap: 6px;
-      flex: 1 1 520px;
+      flex: 0 0 auto;
+      width: 100%;
       min-width: 0;
     }
     .ctrl-row {
@@ -1260,8 +1324,14 @@
       align-items: center;
       gap: 6px;
       flex-wrap: wrap;
-      justify-content: flex-end;
+      justify-content: flex-start;
       max-width: 100%;
+    }
+    .ctrl-row.ctrl-actions {
+      min-height: 32px;
+    }
+    #launchBtn {
+      min-width: 176px;
     }
     .field {
       display: inline-flex;
@@ -1369,7 +1439,7 @@
       color: #a7f3d0;
     }
     .btn.resume:hover { background: rgba(52, 211, 153, 0.26); }
-    .btn.hidden { display: none; }
+    .btn.hidden { display: none !important; }
     .field.hidden { display: none !important; }
     .field.live-editable {
       border-color: rgba(56, 189, 248, 0.36);
@@ -1397,21 +1467,33 @@
     }
 
     .mode-hints {
-      flex: 1 0 100%;
+      flex: 0 0 auto;
+      width: 100%;
       display: flex;
       align-items: center;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       gap: 5px 14px;
       font-size: 11px;
       line-height: 1.35;
       color: var(--muted);
-      padding: 7px 2px 0;
+      padding: 6px 2px 0;
       border-top: 1px solid rgba(255, 255, 255, 0.05);
+      min-height: 26px;
+      overflow: hidden;
     }
     .mode-hint-item {
       display: inline-flex;
       align-items: baseline;
       gap: 6px;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mode-hint-item > span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .mode-hint-tag {
       font-family: var(--mono);
@@ -1441,6 +1523,8 @@
       align-items: center;
       gap: 6px;
       margin-left: auto;
+      flex-shrink: 0;
+      white-space: nowrap;
     }
     .hint-toggle-btn {
       appearance: none;
@@ -2520,6 +2604,7 @@
       text-align: center;
       flex-shrink: 0;
     }
+    .modal-actions .btn.hidden { display: none; }
     .modal-actions .btn:disabled {
       opacity: 0.38;
       cursor: not-allowed;
@@ -2528,12 +2613,161 @@
     #modalFullscreenBtn { min-width: 116px; }
     #modalSaveImgBtn { min-width: 104px; }
     #modalPauseBtn { min-width: 126px; }
+    #modalShowPromptBtn.active {
+      background: rgba(245, 205, 126, 0.2);
+      border-color: rgba(245, 205, 126, 0.65);
+      color: #fef3c7;
+    }
     .modal-body {
       flex: 1 1 auto;
       min-height: 0;
       position: relative;
       display: flex;
       flex-direction: column;
+    }
+    /* Recording-friendly prompt lower-third card inside individual modal */
+    #modalPromptOverlay {
+      display: none;
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      bottom: 20px;
+      z-index: 25;
+      max-height: 46%;
+      flex-direction: column;
+      gap: 8px;
+      padding: 14px 18px 16px;
+      border-radius: 14px;
+      background: rgba(7, 10, 18, 0.88);
+      border: 1px solid rgba(245, 205, 126, 0.42);
+      box-shadow: 0 20px 56px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    #modalPromptOverlay.open { display: flex; }
+    .prompt-overlay-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .prompt-overlay-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .prompt-overlay-eyebrow {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--gold);
+      background: rgba(245, 205, 126, 0.14);
+      border: 1px solid rgba(245, 205, 126, 0.38);
+      padding: 2px 7px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .prompt-overlay-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .prompt-overlay-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #93c5fd;
+    }
+    .prompt-overlay-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .prompt-overlay-text {
+      margin: 0;
+      padding: 10px 14px;
+      border-left: 3px solid var(--gold);
+      border-radius: 0 8px 8px 0;
+      background: rgba(255, 255, 255, 0.03);
+      color: #f8fafc;
+      font-size: 15.5px;
+      line-height: 1.58;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-y: auto;
+    }
+    /* Full-screen / Mission Control recording-friendly Prompt Showcase modal */
+    #promptOverlayBackdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 65;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      background: rgba(4, 7, 14, 0.76);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    #promptOverlayBackdrop.open { display: flex; }
+    .prompt-showcase-card {
+      width: min(880px, 94vw);
+      max-height: 82vh;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 20px 24px 22px;
+      border-radius: 16px;
+      background: rgba(11, 16, 27, 0.96);
+      border: 1px solid rgba(245, 205, 126, 0.42);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .prompt-showcase-card .prompt-overlay-title {
+      font-size: 18px;
+    }
+    .prompt-showcase-card .prompt-overlay-text {
+      font-size: clamp(16px, 1.45vw, 20px);
+      line-height: 1.62;
+      padding: 14px 18px;
+      max-height: 54vh;
+    }
+    .prompt-showcase-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      max-height: 92px;
+      overflow-y: auto;
+      padding-bottom: 2px;
+    }
+    .prompt-showcase-tabs.hidden { display: none; }
+    .prompt-tab-pill {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s, border-color 0.14s, color 0.14s;
+    }
+    .prompt-tab-pill:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text);
+    }
+    .prompt-tab-pill.active {
+      background: rgba(245, 205, 126, 0.18);
+      border-color: rgba(245, 205, 126, 0.62);
+      color: #fef3c7;
     }
     #modalStream {
       flex: 1 1 auto;
@@ -2555,21 +2789,17 @@
 
     @media (max-width: 1520px) {
       header {
-        align-items: flex-start;
-        gap: 9px 14px;
+        gap: 7px;
       }
-      .controls {
-        flex: 1 0 100%;
-        align-items: flex-start;
-      }
-      .ctrl-row { justify-content: flex-start; }
     }
     @media (max-width: 1100px) {
       #sessionBar {
         flex-wrap: wrap;
+        overflow-x: visible;
         padding: 5px 12px;
         gap: 6px;
       }
+      .session-tabs-wrap, .session-global { flex-wrap: wrap; }
       header { padding: 8px 12px; }
       #piBar { gap: 6px 8px; padding-bottom: 6px; }
       #advancedBar, #postprocBar { padding: 7px 12px; }
@@ -2602,7 +2832,8 @@
       .kpi-strip { grid-template-columns: repeat(3, minmax(0, auto)); gap: 4px 10px; }
       #piProviderSelect { max-width: min(200px, 65vw); }
       #piModelSelect { max-width: min(240px, 65vw); }
-      .mode-hints { font-size: 10.5px; gap: 4px 10px; }
+      .mode-hints { font-size: 10.5px; gap: 4px 10px; flex-wrap: wrap; overflow: visible; }
+      .mode-hint-item { white-space: normal; }
       #modalBackdrop { padding: 10px; }
       .modal-head { padding: 10px 12px; gap: 8px; }
     }
@@ -2699,6 +2930,150 @@
     }
     .xr-setup-modal ul { padding-left: 18px; margin-top: 8px; }
     .xr-setup-modal li { margin-bottom: 5px; }
+
+    /* ---------------- Preview Wall Mode (4-up Paginated, Maximized Previews) ---------------- */
+    #previewWallBar {
+      display: none;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 5px 10px;
+      background: linear-gradient(180deg, rgba(13, 19, 32, 0.98), rgba(9, 13, 22, 0.96));
+      border-bottom: 1px solid rgba(56, 189, 248, 0.24);
+      font-size: 11.5px;
+      z-index: 30;
+    }
+    body.preview-wall-mode #previewWallBar {
+      display: flex;
+    }
+    body.preview-wall-mode #sessionBar,
+    body.preview-wall-mode header,
+    body.preview-wall-mode #modeGuideBar,
+    body.preview-wall-mode #advancedBar,
+    body.preview-wall-mode #customPromptBar,
+    body.preview-wall-mode #postprocBar {
+      display: none !important;
+    }
+    body.preview-wall-mode main {
+      padding: 6px 8px 8px;
+    }
+    body.preview-wall-mode #grid {
+      gap: 6px;
+    }
+    body.preview-wall-mode .pane.preview-page-hidden {
+      display: none !important;
+    }
+    body.preview-wall-mode .pane-head {
+      padding: 3px 8px;
+      gap: 6px;
+    }
+    body.preview-wall-mode .pane-title {
+      font-size: 11px;
+    }
+    .preview-wall-left,
+    .preview-wall-center,
+    .preview-wall-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .preview-wall-center {
+      flex: 0 0 auto;
+    }
+    .preview-wall-title {
+      font-weight: 700;
+      color: #e0f2fe;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 28vw;
+    }
+    .preview-wall-range {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 999px;
+      padding: 1.5px 8px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .preview-page-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .preview-page-pill {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      min-width: 24px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .preview-page-pill:hover {
+      color: var(--text);
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .preview-page-pill.active {
+      color: #e0f2fe;
+      border-color: rgba(56, 189, 248, 0.72);
+      background: rgba(56, 189, 248, 0.26);
+    }
+    .preview-wall-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 11px;
+      font-weight: 650;
+      padding: 3px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s, color 0.12s, opacity 0.12s;
+    }
+    .preview-wall-btn:hover:not(:disabled) {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.5);
+      color: #e0f2fe;
+    }
+    .preview-wall-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+    .preview-wall-btn.exit {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(56, 189, 248, 0.18);
+      color: #e0f2fe;
+    }
+    .preview-wall-btn.exit:hover {
+      background: rgba(56, 189, 248, 0.3);
+      border-color: rgba(125, 211, 252, 0.75);
+    }
+    .preview-page-status {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      margin: 0 2px;
+    }
+    @media (max-width: 720px) {
+      #previewWallBar { flex-wrap: wrap; justify-content: center; gap: 6px; }
+      .preview-wall-title { max-width: 60vw; }
+    }
   </style>
 </head>
 <body>
@@ -2713,6 +3088,7 @@
         <span id="topRunIdVal" class="run-id-val"></span>
       </button>
       <span id="globalSummaryText" class="session-global-text"></span>
+      <button id="phantomModeBtn" class="session-util-btn phantom" type="button" aria-pressed="false" title="Phantom Mode: hide original model names everywhere on screen, close Options, and set Export As to Phantom Model for safe screen recording">👻 Phantom</button>
       <button id="pastRunsBtn" class="session-util-btn" type="button" title="Browse, inspect, preview, or finalize locally stored runs in runs/ and examples/">📂 Past Runs <span id="pastRunsCount" class="runs-count-pill">…</span></button>
       <button id="compareVideosBtn" class="session-util-btn violet" type="button" title="Create compressed 2-up (top/bottom) or 4-up (2×2) comparison videos from highlight reels">🎬 Compare Videos <span id="compareCount" class="runs-count-pill">0</span></button>
       <button id="vrSetupBtn" class="session-util-btn xr" type="button" title="Connect Apple Vision Pro, Meta Quest, or any WebXR VR headset to explore voxel worlds in stereo 3D">🥽 VR / Vision Pro</button>
@@ -2790,6 +3166,10 @@
           <span class="kpi-label">Mean TTFT</span>
           <span id="kpiTtft" class="kpi-val violet">—</span>
         </div>
+        <div class="kpi" title="Estimated API cost for this run (API price when available, otherwise OpenRouter pricing)">
+          <span class="kpi-label">Est. Cost</span>
+          <span id="kpiCost" class="kpi-val gold">—</span>
+        </div>
         <div class="kpi">
           <span class="kpi-label">Wall / Done</span>
           <span id="kpiWall" class="kpi-val green">0s · 0/24</span>
@@ -2798,7 +3178,7 @@
     </div>
 
     <div class="controls">
-      <div class="ctrl-row">
+      <div class="ctrl-row ctrl-config">
         <div class="field" title="Choose benchmark track: 24 Voxel Art Worlds, HD-2D Bitmap Worlds, SimCity 2000 Cities, Animation, Poly-Graphic (24 unique rendering styles), All-Styles Mix, or Custom Prompt">
           <label for="trackSelect">Track</label>
           <select id="trackSelect">
@@ -2877,7 +3257,7 @@
             <option value="standard">standard</option>
           </select>
         </div>
-        <div class="field">
+        <div id="modelField" class="field">
           <label for="modelInput">Model</label>
           <input id="modelInput" list="engineModelSuggestions" type="text" placeholder="e.g. DeepSeek v4.1 Flash" value="16x Parallel Cluster" />
           <datalist id="engineModelSuggestions"></datalist>
@@ -2886,13 +3266,15 @@
           <label for="exportModelInput">Export As</label>
           <input id="exportModelInput" type="text" placeholder="same as Model" autocomplete="off" />
         </div>
+      </div>
+      <div class="ctrl-row ctrl-actions">
         <button id="advToggleBtn" class="btn ghost" type="button" aria-expanded="false" aria-controls="advancedBar" title="Show or hide Pi provider, model, thinking, sampling &amp; run options">Options ▾</button>
         <button id="launchBtn" class="btn primary" type="button">Launch 24 Worlds (4x)</button>
-        <button id="pauseBtn" class="btn warn hidden" type="button" title="Pause this session immediately (releases inference slots; Resume continues from saved Pi sessions)">⏸ Pause</button>
-        <button id="retryErrorsBtn" class="btn warn hidden" type="button" title="Retry all errored agents in this session using fresh compact context from existing files on disk">↻ Retry Errors</button>
         <button id="stopBtn" class="btn danger" type="button">Stop All</button>
         <button id="finalizeBtn" class="btn ghost" type="button" title="Build contact-sheet.png, benchmark-stats.json, showcase MP4s &amp; highlight-reel.mp4">Finalize</button>
         <button id="clearBtn" class="btn ghost" type="button">Clear All</button>
+        <button id="pauseBtn" class="btn warn hidden" type="button" title="Pause this session immediately (releases inference slots; Resume continues from saved Pi sessions)">⏸ Pause</button>
+        <button id="retryErrorsBtn" class="btn warn hidden" type="button" title="Retry all errored agents in this session using fresh compact context from existing files on disk">↻ Retry Errors</button>
       </div>
     </div>
     <div class="mode-hints" aria-live="polite">
@@ -2914,8 +3296,9 @@
           <span id="runIdVal" class="run-id-val"></span>
         </button>
         <button id="saveRunPromptBtn" class="hint-toggle-btn accent hidden" type="button" title="Optional: save this test's custom prompt locally to custom-prompts.json for future reuse">💾 Save Custom Prompt</button>
-        <button id="toggleAll3DBtn" class="hint-toggle-btn accent hidden" type="button" title="Switch every pane in the grid between live coding logs and parallel 3D previews">▶ 3D Preview All</button>
-        <button id="syncReplay3DBtn" class="hint-toggle-btn hidden" type="button" title="Reload all visible 3D previews simultaneously">↻ Reload 3D</button>
+        <button id="showPromptBtn" class="hint-toggle-btn accent" type="button" title="Show the active run's prompt in a clean overlay for screen recording">📝 Show Prompt</button>
+        <button id="toggleAll3DBtn" class="hint-toggle-btn accent hidden" type="button" title="Enter maximized 4-up paginated Preview Wall (at most 4 previews active at once to protect GPU)">▶ Preview All</button>
+        <button id="syncReplay3DBtn" class="hint-toggle-btn hidden" type="button" title="Reload all visible previews simultaneously">↻ Reload Previews</button>
         <button id="testSessionBtn" class="hint-toggle-btn accent" type="button" title="Ping this session's CLI, provider &amp; model before launching">⚡ Test</button>
         <button id="editWorldsBtn" class="hint-toggle-btn accent hidden" type="button" title="Switch back to draft mode to pick worlds for the next run">✎ Pick Worlds</button>
         <button id="rerollSeedsBtn" class="hint-toggle-btn accent hidden" type="button" title="Generate fresh unique seeds for duplicated worlds">↻ Reroll Seeds</button>
@@ -3056,6 +3439,24 @@
     <div id="ppLinks" class="pp-links"></div>
   </div>
 
+  <div id="previewWallBar" role="region" aria-label="Paginated Preview Wall Controls">
+    <div class="preview-wall-left">
+      <span id="previewWallTitle" class="preview-wall-title">Preview Wall</span>
+      <span id="previewWallRange" class="preview-wall-range">1–4 / 4</span>
+    </div>
+    <div class="preview-wall-center">
+      <button id="previewPrevBtn" class="preview-wall-btn" type="button" title="Previous 4 previews (Left Arrow)">◀ Prev</button>
+      <div id="previewPagePills" class="preview-page-pills" aria-label="Preview pages"></div>
+      <span id="previewPageStatus" class="preview-page-status">Page 1 / 1</span>
+      <button id="previewNextBtn" class="preview-wall-btn" type="button" title="Next 4 previews (Right Arrow)">Next ▶</button>
+    </div>
+    <div class="preview-wall-right">
+      <button id="previewWallPromptBtn" class="preview-wall-btn" type="button" title="Show the active run's prompt in a clean overlay for screen recording">📝 Show Prompt</button>
+      <button id="previewWallReloadBtn" class="preview-wall-btn" type="button" title="Reload the currently visible previews">↻ Reload</button>
+      <button id="previewWallExitBtn" class="preview-wall-btn exit" type="button" title="Exit Preview Wall and restore Mission Control UI (Esc)">≡ Exit Preview</button>
+    </div>
+  </div>
+
   <main>
     <div id="grid"></div>
   </main>
@@ -3069,14 +3470,15 @@
         </div>
         <div class="modal-actions">
           <button id="modalTabStream" class="btn active" type="button">Live Stream</button>
-          <button id="modalTabPreview" class="btn" type="button">3D Preview</button>
+          <button id="modalTabPreview" class="btn" type="button">Preview</button>
           <button id="modalWalkBtn" class="btn" type="button" title="Walk inside this voxel world in first person (WASD + click/drag look + Space jump + F fly)">🚶 Walk Inside</button>
-          <button id="modalFullscreenBtn" class="btn" type="button" title="Toggle fullscreen 3D preview">⛶ Fullscreen</button>
+          <button id="modalFullscreenBtn" class="btn" type="button" title="Toggle fullscreen preview">⛶ Fullscreen</button>
+          <button id="modalShowPromptBtn" class="btn" type="button" title="Toggle a clean prompt overlay over this scene for screen recording">📝 Show Prompt</button>
           <button id="modalSavePromptBtn" class="btn hidden" type="button" title="Optional: save this custom prompt locally to custom-prompts.json for future reuse">💾 Save Prompt</button>
           <button id="modalSaveImgBtn" class="btn" type="button" title="Save annotated PNG screenshot with model, mode, voxels, tokens &amp; world stats">📷 Save PNG</button>
           <a id="modalShowcaseBtn" class="btn hidden" href="#" target="_blank" rel="noopener" title="Watch this world's 14s H.264 showcase video">▶ Showcase MP4</a>
           <a id="modalVrBtn" class="btn" href="#" target="_blank" rel="noopener" title="Launch this world in WebXR for Apple Vision Pro, Meta Quest, PCVR, or Desktop Fly / Stereo Preview">🥽 Enter VR</a>
-          <a id="modalNewTabBtn" class="btn" href="#" target="_blank" rel="noopener" title="Open 3D scene in a separate browser tab">↗ New Tab</a>
+          <a id="modalNewTabBtn" class="btn" href="#" target="_blank" rel="noopener" title="Open scene in a separate browser tab">↗ New Tab</a>
           <button id="modalPauseBtn" class="btn warn" type="button" disabled title="Pause or resume just this agent">⏸ Pause Agent</button>
           <button id="modalRetryBtn" class="btn resume hidden" type="button" title="Retry this world with fresh compact context continuing from existing files on disk">↻ Retry Agent</button>
           <button id="modalRedoBtn" class="btn warn hidden" type="button" title="Rebuild just this pane from scratch (clears only this pane's files &amp; re-runs it; keeps all other panes untouched)">⟳ Redo Pane</button>
@@ -3086,8 +3488,40 @@
       </div>
       <div class="modal-body">
         <div id="modalStream"></div>
-        <iframe id="modalPreview" title="Live 3D Preview" allow="xr-spatial-tracking; fullscreen" allowfullscreen></iframe>
+        <iframe id="modalPreview" title="Live Preview" allow="xr-spatial-tracking; fullscreen" allowfullscreen></iframe>
+        <div id="modalPromptOverlay" role="region" aria-label="Scene Prompt">
+          <div class="prompt-overlay-head">
+            <div class="prompt-overlay-title-wrap">
+              <span class="prompt-overlay-eyebrow">Prompt</span>
+              <strong id="modalPromptTitle" class="prompt-overlay-title"></strong>
+              <span id="modalPromptMeta" class="prompt-overlay-meta"></span>
+            </div>
+            <div class="prompt-overlay-actions">
+              <button id="modalPromptCopyBtn" class="btn" type="button" style="height:26px;padding:0 9px;font-size:11px;">📋 Copy</button>
+              <button id="modalPromptCloseBtn" class="btn" type="button" style="height:26px;padding:0 9px;font-size:11px;">Hide</button>
+            </div>
+          </div>
+          <div id="modalPromptText" class="prompt-overlay-text"></div>
+        </div>
       </div>
+    </div>
+  </div>
+
+  <div id="promptOverlayBackdrop" role="dialog" aria-modal="true" aria-label="Active Run Prompt">
+    <div class="prompt-showcase-card">
+      <div class="prompt-overlay-head">
+        <div class="prompt-overlay-title-wrap">
+          <span id="promptOverlayBadge" class="prompt-overlay-eyebrow">Prompt</span>
+          <strong id="promptOverlayTitle" class="prompt-overlay-title">Active Prompt</strong>
+          <span id="promptOverlayMeta" class="prompt-overlay-meta"></span>
+        </div>
+        <div class="prompt-overlay-actions">
+          <button id="promptOverlayCopyBtn" class="btn" type="button">📋 Copy</button>
+          <button id="promptOverlayCloseBtn" class="btn" type="button">Close</button>
+        </div>
+      </div>
+      <div id="promptOverlayTabs" class="prompt-showcase-tabs hidden" role="tablist" aria-label="World prompts"></div>
+      <div id="promptOverlayText" class="prompt-overlay-text"></div>
     </div>
   </div>
 
@@ -3249,6 +3683,7 @@
     const kpiMean = document.getElementById("kpiMean");
     const kpiCache = document.getElementById("kpiCache");
     const kpiTtft = document.getElementById("kpiTtft");
+    const kpiCost = document.getElementById("kpiCost");
     const kpiWall = document.getElementById("kpiWall");
     const prefillHero = document.getElementById("prefillHero");
     const prefillDot = document.getElementById("prefillDot");
@@ -3264,6 +3699,7 @@
     const topRunIdVal = document.getElementById("topRunIdVal");
     const ppRunId = document.getElementById("ppRunId");
     const pastRunsBtn = document.getElementById("pastRunsBtn");
+    const phantomModeBtn = document.getElementById("phantomModeBtn");
     const pastRunsCount = document.getElementById("pastRunsCount");
     const compareVideosBtn = document.getElementById("compareVideosBtn");
     const compareCount = document.getElementById("compareCount");
@@ -3306,6 +3742,23 @@
     const cmpPreviewDownloadLink = document.getElementById("cmpPreviewDownloadLink");
     const cmpSavedList = document.getElementById("cmpSavedList");
     const modalShowcaseBtn = document.getElementById("modalShowcaseBtn");
+    const showPromptBtn = document.getElementById("showPromptBtn");
+    const previewWallPromptBtn = document.getElementById("previewWallPromptBtn");
+    const modalShowPromptBtn = document.getElementById("modalShowPromptBtn");
+    const modalPromptOverlay = document.getElementById("modalPromptOverlay");
+    const modalPromptTitle = document.getElementById("modalPromptTitle");
+    const modalPromptMeta = document.getElementById("modalPromptMeta");
+    const modalPromptText = document.getElementById("modalPromptText");
+    const modalPromptCopyBtn = document.getElementById("modalPromptCopyBtn");
+    const modalPromptCloseBtn = document.getElementById("modalPromptCloseBtn");
+    const promptOverlayBackdrop = document.getElementById("promptOverlayBackdrop");
+    const promptOverlayBadge = document.getElementById("promptOverlayBadge");
+    const promptOverlayTitle = document.getElementById("promptOverlayTitle");
+    const promptOverlayMeta = document.getElementById("promptOverlayMeta");
+    const promptOverlayTabs = document.getElementById("promptOverlayTabs");
+    const promptOverlayText = document.getElementById("promptOverlayText");
+    const promptOverlayCopyBtn = document.getElementById("promptOverlayCopyBtn");
+    const promptOverlayCloseBtn = document.getElementById("promptOverlayCloseBtn");
 
     const trackSelect = document.getElementById("trackSelect");
     const polyStyleField = document.getElementById("polyStyleField");
@@ -3336,6 +3789,7 @@
     const promptHintText = document.getElementById("promptHintText");
     const modeGuideBtn = document.getElementById("modeGuideBtn");
     const modeGuideBar = document.getElementById("modeGuideBar");
+    const modelField = document.getElementById("modelField");
     const modelInput = document.getElementById("modelInput");
     const exportModelField = document.getElementById("exportModelField");
     const exportModelInput = document.getElementById("exportModelInput");
@@ -3344,6 +3798,15 @@
     const worldsHintText = document.getElementById("worldsHintText");
     const toggleAll3DBtn = document.getElementById("toggleAll3DBtn");
     const syncReplay3DBtn = document.getElementById("syncReplay3DBtn");
+    const previewWallBar = document.getElementById("previewWallBar");
+    const previewWallTitle = document.getElementById("previewWallTitle");
+    const previewWallRange = document.getElementById("previewWallRange");
+    const previewPrevBtn = document.getElementById("previewPrevBtn");
+    const previewNextBtn = document.getElementById("previewNextBtn");
+    const previewPagePills = document.getElementById("previewPagePills");
+    const previewPageStatus = document.getElementById("previewPageStatus");
+    const previewWallReloadBtn = document.getElementById("previewWallReloadBtn");
+    const previewWallExitBtn = document.getElementById("previewWallExitBtn");
     const testSessionBtn = document.getElementById("testSessionBtn");
     const editWorldsBtn = document.getElementById("editWorldsBtn");
     const rerollSeedsBtn = document.getElementById("rerollSeedsBtn");
@@ -3479,7 +3942,10 @@
     let sessionDrafts = {};
     let sessionTestResults = {};
     let sessionTestTokens = {};
+    const PREVIEW_PAGE_SIZE = 4;
     let sessionInlinePreviews = {};
+    let sessionPreviewAllMode = {};
+    let sessionPreviewPage = {};
     let logStore = {};
     let lastState = null;
     let previewingDraft = false;
@@ -3506,6 +3972,19 @@
     function applyGridLayout(n = currentGridCount, hasEngine = currentGridHasEngine) {
       currentGridCount = Math.max(1, Number(n) || 1);
       currentGridHasEngine = Boolean(hasEngine);
+      if (document.body.classList.contains("preview-wall-mode")) {
+        const info = getPreviewPageInfo(activeSessionId);
+        const visCount = Math.max(1, Math.min(PREVIEW_PAGE_SIZE, info.total || 1));
+        const vw = window.innerWidth || 1440;
+        const cols = vw < 640 ? 1 : (visCount === 1 ? 1 : 2);
+        const rows = vw < 640 ? Math.max(1, info.visibleIds.length) : (visCount <= 2 ? 1 : 2);
+        const needsScroll = vw < 640 && rows > 2;
+        grid.classList.remove("compact");
+        grid.classList.toggle("scrollable", needsScroll);
+        grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+        grid.style.gridTemplateRows = needsScroll ? "" : `repeat(${rows}, minmax(0, 1fr))`;
+        return;
+      }
       const [baseCols] = gridDims(currentGridCount);
       const vw = window.innerWidth || 1440;
       let maxCols = 6;
@@ -3559,10 +4038,321 @@
       return "";
     }
 
+    const DEFAULT_PHANTOM_MODEL_NAME = "Phantom Model";
+    const PHANTOM_STORAGE_KEY = "polyart.phantomMode";
+    let phantomMode = false;
+    const phantomPrevExportBySession = {};
+
+    function getPhantomModelName() {
+      const custom = exportModelInput ? (exportModelInput.value || "").trim() : "";
+      return custom || DEFAULT_PHANTOM_MODEL_NAME;
+    }
+
+    function getPhantomSessionLabel(s, idx = 0) {
+      const raw = String((s && s.session_name) || "").trim();
+      if (/^Session\s+\d+$/i.test(raw)) return raw;
+      const m = String((s && s.session_id) || "").match(/(\d+)$/);
+      return `Session ${m ? m[1] : (idx + 1)}`;
+    }
+
+    function readInitialPhantomPreference() {
+      try {
+        const qs = new URLSearchParams(window.location.search || "");
+        const qp = qs.get("phantom");
+        if (qp === "1" || qp === "true") return true;
+        if (qp === "0" || qp === "false") return false;
+      } catch (_) {}
+      try {
+        return localStorage.getItem(PHANTOM_STORAGE_KEY) === "1";
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function escapePhantomRegex(s) {
+      return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function collectPhantomSensitiveTerms() {
+      const alias = getPhantomModelName().toLowerCase();
+      const rawTerms = new Set();
+      const genericSkip = new Set([
+        "auto", "default", "custom", "unknown model", "demo simulator",
+        "16x parallel cluster", "phantom", "phantom model",
+      ]);
+      const addTerm = (val) => {
+        const s = String(val || "").trim();
+        if (!s || s.length < 3) return;
+        const low = s.toLowerCase();
+        if (low === alias || genericSkip.has(low)) return;
+        rawTerms.add(s);
+        if (s.includes("/")) {
+          const leaf = s.split("/").pop().trim();
+          if (leaf && leaf.length >= 4 && leaf.toLowerCase() !== alias && !genericSkip.has(leaf.toLowerCase())) {
+            rawTerms.add(leaf);
+          }
+        }
+        if (/\s/.test(s)) {
+          const slugged = s.replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "");
+          if (slugged.length >= 5 && slugged.toLowerCase() !== alias && !genericSkip.has(slugged.toLowerCase())) {
+            rawTerms.add(slugged);
+          }
+        }
+      };
+      if (modelInput) addTerm(modelInput.value);
+      if (piModelSelect) addTerm(piModelSelect.value);
+      if (lastState) {
+        addTerm(lastState.model);
+        if (Array.isArray(lastState.agents)) {
+          lastState.agents.forEach(a => {
+            if (!a) return;
+            addTerm(a.model);
+            if (a.provider && a.model) addTerm(`${a.provider}/${a.model}`);
+          });
+        }
+      }
+      if (Array.isArray(sessionsList)) {
+        sessionsList.forEach(s => { if (s) addTerm(s.model); });
+      }
+      Object.values(sessionStates || {}).forEach(st => {
+        if (!st) return;
+        addTerm(st.model);
+        if (Array.isArray(st.agents)) {
+          st.agents.forEach(a => {
+            if (!a) return;
+            addTerm(a.model);
+            if (a.provider && a.model) addTerm(`${a.provider}/${a.model}`);
+          });
+        }
+      });
+      Object.values(sessionDrafts || {}).forEach(d => {
+        if (!d) return;
+        addTerm(d.model);
+        addTerm(d.piModel);
+        if (d.draftLead) addTerm(d.draftLead.model);
+        (d.draftSlots || []).forEach(sl => {
+          if (!sl) return;
+          addTerm(sl.model);
+          if (sl.provider && sl.model) addTerm(`${sl.provider}/${sl.model}`);
+        });
+      });
+      (draftSlots || []).forEach(sl => {
+        if (!sl) return;
+        addTerm(sl.model);
+        if (sl.provider && sl.model) addTerm(`${sl.provider}/${sl.model}`);
+      });
+      if (draftLead) addTerm(draftLead.model);
+      Object.values(engineModelsCatalog || {}).forEach(entry => {
+        if (entry && entry.default_model) addTerm(entry.default_model);
+      });
+      return Array.from(rawTerms).sort((a, b) => b.length - a.length);
+    }
+
+    function maskPhantomText(text) {
+      const str = String(text ?? "");
+      if (!phantomMode || !str) return str;
+      const replacement = getPhantomModelName();
+      let out = str;
+      out = out.replace(/(--provider\s+)(?:'[^']*'|"[^"]*"|\S+)/gi, "$1phantom");
+      out = out.replace(/(--model\s+|\s-m\s+)(?:'[^']*'|"[^"]*"|\S+)/gi, (_, pfx) => `${pfx}${replacement}`);
+      const terms = collectPhantomSensitiveTerms();
+      for (const term of terms) {
+        const re = new RegExp(escapePhantomRegex(term), "gi");
+        out = out.replace(re, replacement);
+      }
+      return out;
+    }
+
+    function applyPhantomToIframe(iframeEl, { scheduleRetry = true } = {}) {
+      if (!iframeEl) return;
+      try {
+        const doc = iframeEl.contentDocument;
+        if (!doc || !doc.body) return;
+        if (phantomMode) {
+          const origTitle = doc.__phantomOrigTitle !== undefined ? doc.__phantomOrigTitle : doc.title;
+          const maskedTitle = maskPhantomText(origTitle);
+          if (maskedTitle !== origTitle) {
+            doc.__phantomOrigTitle = origTitle;
+            doc.title = maskedTitle;
+          }
+        } else if (doc.__phantomOrigTitle !== undefined) {
+          doc.title = doc.__phantomOrigTitle;
+          delete doc.__phantomOrigTitle;
+        }
+        const skipTags = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
+        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+          const parentTag = node.parentNode && node.parentNode.nodeName ? node.parentNode.nodeName.toUpperCase() : "";
+          if (!skipTags.has(parentTag)) {
+            if (phantomMode) {
+              const baseVal = node.__phantomOrig !== undefined ? node.__phantomOrig : node.nodeValue;
+              const masked = maskPhantomText(baseVal);
+              if (masked !== baseVal) {
+                node.__phantomOrig = baseVal;
+                if (node.nodeValue !== masked) node.nodeValue = masked;
+              } else if (node.__phantomOrig !== undefined && node.nodeValue !== baseVal) {
+                node.nodeValue = baseVal;
+              }
+            } else if (node.__phantomOrig !== undefined) {
+              node.nodeValue = node.__phantomOrig;
+              delete node.__phantomOrig;
+            }
+          }
+          node = walker.nextNode();
+        }
+        if (phantomMode && scheduleRetry) {
+          setTimeout(() => {
+            if (phantomMode) applyPhantomToIframe(iframeEl, { scheduleRetry: false });
+          }, 380);
+        }
+      } catch (_) {}
+    }
+
+    function syncAllPreviewIframesPhantom() {
+      Object.values(paneNodes || {}).forEach(node => {
+        if (node && node.previewIframe && node.previewIframe.src && !node.previewIframe.src.startsWith("about:")) {
+          applyPhantomToIframe(node.previewIframe, { scheduleRetry: false });
+        }
+      });
+      if (modalPreview && modalPreview.src && !modalPreview.src.startsWith("about:")) {
+        applyPhantomToIframe(modalPreview, { scheduleRetry: false });
+      }
+    }
+
+    function setAdvancedOpen(open) {
+      const next = Boolean(open);
+      advancedBar.classList.toggle("open", next);
+      advToggleBtn.classList.toggle("active", next);
+      advToggleBtn.setAttribute("aria-expanded", String(next));
+      advToggleBtn.textContent = next ? "Options ▴" : "Options ▾";
+      applyGridLayout(currentGridCount, currentGridHasEngine);
+    }
+
+    function ensurePhantomExportAlias({ syncServer = false } = {}) {
+      if (!phantomMode || !exportModelInput) return;
+      const cur = (exportModelInput.value || "").trim();
+      const realModel = (modelInput ? modelInput.value : "").trim() || String((lastState && lastState.model) || "").trim();
+      if (!cur || (realModel && cur.toLowerCase() === realModel.toLowerCase())) {
+        if (phantomPrevExportBySession[activeSessionId] === undefined) {
+          phantomPrevExportBySession[activeSessionId] = cur;
+        }
+        exportModelInput.value = DEFAULT_PHANTOM_MODEL_NAME;
+        syncExportModelFieldStyle();
+        if (syncServer) syncExportModelToServer();
+      }
+    }
+
+    function rerenderVisibleStreamsForPhantom() {
+      Object.entries(paneNodes || {}).forEach(([id, node]) => {
+        if (!node || !node.stream) return;
+        const lines = (logStore && Array.isArray(logStore[id])) ? logStore[id] : [];
+        node.stream.innerHTML = "";
+        lines.slice(-140).forEach(ln => node.stream.appendChild(makeLogEl(ln)));
+        node.stream.scrollTop = node.stream.scrollHeight;
+      });
+      if (activeModalId && modalStream) {
+        const lines = (logStore && Array.isArray(logStore[activeModalId])) ? logStore[activeModalId] : [];
+        modalStream.innerHTML = "";
+        lines.forEach(ln => modalStream.appendChild(makeLogEl(ln)));
+        modalStream.scrollTop = modalStream.scrollHeight;
+      }
+    }
+
+    function refreshPhantomDisplays({ rebuildDraft = false } = {}) {
+      const alias = getPhantomModelName();
+      if (phantomModeBtn) {
+        phantomModeBtn.classList.toggle("active", phantomMode);
+        phantomModeBtn.setAttribute("aria-pressed", String(phantomMode));
+        phantomModeBtn.textContent = phantomMode ? "👻 Phantom ON" : "👻 Phantom";
+      }
+      if (exportModelInput) {
+        exportModelInput.placeholder = phantomMode ? DEFAULT_PHANTOM_MODEL_NAME : "same as Model";
+      }
+      const isDraftView = Boolean(previewingDraft && (!lastState || !lastState.running));
+      if (rebuildDraft && isDraftView) {
+        buildPanes([]);
+      } else {
+        Object.values(paneNodes || {}).forEach(node => {
+          if (!node || !node.pane) return;
+          node.pane.querySelectorAll(".pane-model-tag").forEach(tag => {
+            if (tag.classList.contains("pane-phantom-badge")) {
+              tag.textContent = alias;
+              return;
+            }
+            const orig = tag.dataset.origModel || tag.textContent || "";
+            if (!tag.dataset.origModel && orig) tag.dataset.origModel = orig;
+            const shown = phantomMode ? alias : (tag.dataset.origModel || orig);
+            tag.textContent = shown;
+            tag.title = shown;
+          });
+        });
+        rerenderVisibleStreamsForPhantom();
+      }
+      if (activeModalId && lastState && Array.isArray(lastState.agents)) {
+        const ag = lastState.agents.find(a => a.id === activeModalId);
+        if (ag) {
+          const metaText = formatAgentModalMeta(ag);
+          modalMeta.textContent = metaText;
+          modalMeta.title = metaText;
+        }
+      }
+      renderSessionTabs();
+      renderHeroMetrics(lastState || { session_id: activeSessionId, postproc: { status: "idle" } });
+      if (typeof syncPreviewWallUI === "function") {
+        syncPreviewWallUI();
+      }
+      syncAllPreviewIframesPhantom();
+      if (runsModalBackdrop && runsModalBackdrop.classList.contains("open")) {
+        renderLocalRunsList();
+      }
+      if (compareModalBackdrop && compareModalBackdrop.classList.contains("open")) {
+        renderCmpBuilder();
+        renderCmpSavedList();
+      }
+    }
+
+    function setPhantomMode(enabled, { syncServer = true, persist = true } = {}) {
+      const next = Boolean(enabled);
+      phantomMode = next;
+      document.body.classList.toggle("phantom-mode", next);
+      if (persist) {
+        try {
+          localStorage.setItem(PHANTOM_STORAGE_KEY, next ? "1" : "0");
+        } catch (_) {}
+      }
+      if (next) {
+        // Close Options pane immediately because it contains Provider / Model dropdowns
+        setAdvancedOpen(false);
+        const curExport = exportModelInput ? (exportModelInput.value || "").trim() : "";
+        const realModel = (modelInput ? modelInput.value : "").trim() || String((lastState && lastState.model) || "").trim();
+        if (phantomPrevExportBySession[activeSessionId] === undefined) {
+          phantomPrevExportBySession[activeSessionId] = curExport;
+        }
+        if (exportModelInput && (!curExport || (realModel && curExport.toLowerCase() === realModel.toLowerCase()))) {
+          exportModelInput.value = DEFAULT_PHANTOM_MODEL_NAME;
+        }
+        syncExportModelFieldStyle();
+        if (syncServer) syncExportModelToServer();
+      } else {
+        const prev = phantomPrevExportBySession[activeSessionId];
+        delete phantomPrevExportBySession[activeSessionId];
+        if (exportModelInput && prev !== undefined && (exportModelInput.value || "").trim() === DEFAULT_PHANTOM_MODEL_NAME) {
+          exportModelInput.value = prev;
+          syncExportModelFieldStyle();
+          if (syncServer) syncExportModelToServer();
+        } else {
+          syncExportModelFieldStyle();
+        }
+      }
+      refreshPhantomDisplays({ rebuildDraft: true });
+      applyGridLayout(currentGridCount, currentGridHasEngine);
+    }
+
     function makeLogEl(line) {
       const div = document.createElement("div");
       div.className = "log-line " + classifyLine(line);
-      div.textContent = line;
+      div.textContent = phantomMode ? maskPhantomText(line) : line;
       return div;
     }
 
@@ -4111,6 +4901,7 @@
     }
 
     function effectiveDraftModelNote(slot, bk) {
+      if (phantomMode) return ` · model: ${getPhantomModelName()}`;
       if (slot.model) return ` · model: ${slot.provider ? `${slot.provider}/` : ""}${slot.model}`;
       if (bk === "pi") {
         const sessMod = (modelInput.value || getEffectivePiModel() || "").trim();
@@ -4297,8 +5088,42 @@
       return sessionInlinePreviews[sid];
     }
 
+    function getScenePaneIds() {
+      return Object.keys(paneNodes).filter(id => paneNodes[id] && paneNodes[id].previewIframe);
+    }
+
+    function isPreviewWallActive(sid = activeSessionId) {
+      return Boolean(sessionPreviewAllMode[sid]) && getScenePaneIds().length > 0;
+    }
+
+    function getPreviewPageInfo(sid = activeSessionId) {
+      const sceneIds = getScenePaneIds();
+      const total = sceneIds.length;
+      const totalPages = Math.max(1, Math.ceil(total / PREVIEW_PAGE_SIZE));
+      const rawPage = Number(sessionPreviewPage[sid]) || 0;
+      const page = Math.max(0, Math.min(totalPages - 1, rawPage));
+      sessionPreviewPage[sid] = page;
+      const start = page * PREVIEW_PAGE_SIZE;
+      const visibleIds = sceneIds.slice(start, start + PREVIEW_PAGE_SIZE);
+      return {
+        sceneIds,
+        total,
+        totalPages,
+        page,
+        start,
+        end: start + visibleIds.length,
+        visibleIds,
+        visibleSet: new Set(visibleIds),
+      };
+    }
+
+    function isPaneHiddenByPreviewWall(id, sid = activeSessionId) {
+      if (!isPreviewWallActive(sid)) return false;
+      return !getPreviewPageInfo(sid).visibleSet.has(id);
+    }
+
     function panePreviewUrl(id, sid = activeSessionId, bust = Date.now()) {
-      return `/preview/s/${encodeURIComponent(sid)}/${encodeURIComponent(id)}/index.html?t=${bust}`;
+      return `/preview/s/${encodeURIComponent(sid)}/${encodeURIComponent(id)}/index.html?_cb=${bust}`;
     }
 
     function setPaneInlineMode(id, show3D, { reload = false } = {}) {
@@ -4324,39 +5149,113 @@
       syncInlinePreviewToolbar();
     }
 
-    function syncInlinePreviewToolbar() {
-      const sceneIds = Object.keys(paneNodes).filter(id => paneNodes[id] && paneNodes[id].previewIframe);
-      const hasPanes = sceneIds.length > 0;
-      const set = getSessionInlinePreviews(activeSessionId);
-      const active3DCount = sceneIds.filter(id => set.has(id)).length;
-      if (toggleAll3DBtn) {
-        toggleAll3DBtn.classList.toggle("hidden", !hasPanes);
-        const allIn3D = hasPanes && active3DCount === sceneIds.length;
-        toggleAll3DBtn.textContent = allIn3D ? "≡ Logs All" : "▶ 3D Preview All";
-        toggleAll3DBtn.classList.toggle("active", allIn3D);
+    function renderPreviewWallBar(info) {
+      if (!previewWallBar) return;
+      const modelLabel = phantomMode
+        ? getPhantomModelName()
+        : ((lastState && (lastState.export_model || lastState.model)) || (modelInput && modelInput.value.trim()) || "");
+      const runLabel = (lastState && lastState.run_id) ? maskPhantomText(lastState.run_id) : "";
+      if (previewWallTitle) {
+        previewWallTitle.textContent = modelLabel ? `Preview Wall · ${modelLabel}` : "Preview Wall";
+        previewWallTitle.title = runLabel ? `${modelLabel || "Preview Wall"} (${runLabel})` : (modelLabel || "Preview Wall");
       }
-      if (syncReplay3DBtn) {
-        syncReplay3DBtn.classList.toggle("hidden", active3DCount === 0);
+      if (previewWallRange) {
+        previewWallRange.textContent = info.total > 0
+          ? `${info.start + 1}–${info.end} / ${info.total}`
+          : "0 / 0";
+      }
+      if (previewPageStatus) {
+        previewPageStatus.textContent = `Page ${info.page + 1} / ${info.totalPages}`;
+      }
+      if (previewPrevBtn) {
+        previewPrevBtn.disabled = info.page <= 0;
+      }
+      if (previewNextBtn) {
+        previewNextBtn.disabled = info.page >= info.totalPages - 1;
+      }
+      if (previewPagePills) {
+        previewPagePills.innerHTML = "";
+        for (let p = 0; p < info.totalPages; p++) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `preview-page-pill${p === info.page ? " active" : ""}`;
+          btn.textContent = String(p + 1);
+          const pStart = p * PREVIEW_PAGE_SIZE + 1;
+          const pEnd = Math.min(info.total, (p + 1) * PREVIEW_PAGE_SIZE);
+          btn.title = `Show previews ${pStart}–${pEnd}`;
+          btn.setAttribute("aria-label", `Page ${p + 1} (${pStart}–${pEnd})`);
+          if (p === info.page) btn.setAttribute("aria-current", "page");
+          btn.addEventListener("click", () => setPreviewWallPage(p));
+          previewPagePills.appendChild(btn);
+        }
       }
     }
 
-    function toggleAllInlinePreviews() {
-      const sceneIds = Object.keys(paneNodes).filter(id => paneNodes[id] && paneNodes[id].previewIframe);
-      if (!sceneIds.length) return;
+    function applyPreviewWallState({ reloadVisible = false } = {}) {
+      const active = isPreviewWallActive(activeSessionId);
+      const info = getPreviewPageInfo(activeSessionId);
       const set = getSessionInlinePreviews(activeSessionId);
-      const allIn3D = sceneIds.every(id => set.has(id));
-      const nextShow3D = !allIn3D;
-      const bust = Date.now();
-      sceneIds.forEach(id => {
-        const node = paneNodes[id];
-        if (!node || !node.previewIframe) return;
-        if (nextShow3D) {
+      document.body.classList.toggle("preview-wall-mode", active);
+
+      if (active) {
+        // First unload off-page iframes immediately so <= 4 WebGL/GPU contexts ever coexist
+        Object.keys(paneNodes).forEach(id => {
+          const node = paneNodes[id];
+          if (!node) return;
+          const isVisible = info.visibleSet.has(id);
+          node.pane.classList.toggle("preview-page-hidden", !isVisible);
+          if (!isVisible) {
+            set.delete(id);
+            node.pane.classList.remove("inline-preview");
+            if (node.btnStream) node.btnStream.classList.add("active");
+            if (node.btn3D) node.btn3D.classList.remove("active");
+            if (node.previewIframe && node.previewIframe.src !== "about:blank") {
+              node.previewIframe.src = "about:blank";
+            }
+          }
+        });
+        // Then enable and load only the <= 4 visible previews on the active page
+        const bust = Date.now();
+        info.visibleIds.forEach(id => {
+          const node = paneNodes[id];
+          if (!node || !node.previewIframe) return;
+          node.pane.classList.remove("preview-page-hidden");
           set.add(id);
           node.pane.classList.add("inline-preview");
           if (node.btnStream) node.btnStream.classList.remove("active");
           if (node.btn3D) node.btn3D.classList.add("active");
-          node.previewIframe.src = panePreviewUrl(id, activeSessionId, bust);
-        } else {
+          if (reloadVisible || !node.previewIframe.src || node.previewIframe.src === "about:blank") {
+            node.previewIframe.src = panePreviewUrl(id, activeSessionId, bust);
+          }
+        });
+        renderPreviewWallBar(info);
+      } else {
+        Object.keys(paneNodes).forEach(id => {
+          const node = paneNodes[id];
+          if (node) node.pane.classList.remove("preview-page-hidden");
+        });
+      }
+
+      applyGridLayout(currentGridCount, currentGridHasEngine);
+      syncInlinePreviewToolbar();
+    }
+
+    function setPreviewWallPage(pageIndex, { reload = false } = {}) {
+      const info = getPreviewPageInfo(activeSessionId);
+      const next = Math.max(0, Math.min(info.totalPages - 1, Number(pageIndex) || 0));
+      if (next === info.page && !reload && isPreviewWallActive(activeSessionId)) return;
+      sessionPreviewPage[activeSessionId] = next;
+      applyPreviewWallState({ reloadVisible: reload });
+    }
+
+    function exitPreviewWallMode({ clearPreviews = true } = {}) {
+      sessionPreviewAllMode[activeSessionId] = false;
+      const set = getSessionInlinePreviews(activeSessionId);
+      Object.keys(paneNodes).forEach(id => {
+        const node = paneNodes[id];
+        if (!node) return;
+        node.pane.classList.remove("preview-page-hidden");
+        if (clearPreviews && node.previewIframe) {
           set.delete(id);
           node.pane.classList.remove("inline-preview");
           if (node.btnStream) node.btnStream.classList.add("active");
@@ -4365,17 +5264,50 @@
           if (node.stream) node.stream.scrollTop = node.stream.scrollHeight;
         }
       });
+      document.body.classList.remove("preview-wall-mode");
+      applyGridLayout(currentGridCount, currentGridHasEngine);
       syncInlinePreviewToolbar();
+    }
+
+    function syncInlinePreviewToolbar() {
+      const sceneIds = getScenePaneIds();
+      const hasPanes = sceneIds.length > 0;
+      const set = getSessionInlinePreviews(activeSessionId);
+      const wallActive = isPreviewWallActive(activeSessionId);
+      const active3DCount = sceneIds.filter(id => set.has(id)).length;
+      if (toggleAll3DBtn) {
+        toggleAll3DBtn.classList.toggle("hidden", !hasPanes);
+        toggleAll3DBtn.textContent = wallActive ? "≡ Logs All" : "▶ Preview All";
+        toggleAll3DBtn.classList.toggle("active", wallActive);
+      }
+      if (syncReplay3DBtn) {
+        syncReplay3DBtn.classList.toggle("hidden", active3DCount === 0);
+      }
+    }
+
+    function toggleAllInlinePreviews() {
+      const sceneIds = getScenePaneIds();
+      if (!sceneIds.length) return;
+      if (isPreviewWallActive(activeSessionId)) {
+        exitPreviewWallMode({ clearPreviews: true });
+        return;
+      }
+      sessionPreviewAllMode[activeSessionId] = true;
+      const info = getPreviewPageInfo(activeSessionId);
+      sessionPreviewPage[activeSessionId] = info.page;
+      applyPreviewWallState({ reloadVisible: true });
     }
 
     function syncReplayAllInlinePreviews() {
       const set = getSessionInlinePreviews(activeSessionId);
       const bust = Date.now();
+      const wallActive = isPreviewWallActive(activeSessionId);
+      const visibleSet = wallActive ? getPreviewPageInfo(activeSessionId).visibleSet : null;
       Object.keys(paneNodes).forEach(id => {
         const node = paneNodes[id];
-        if (node && node.previewIframe && set.has(id)) {
-          node.previewIframe.src = panePreviewUrl(id, activeSessionId, bust);
-        }
+        if (!node || !node.previewIframe || !set.has(id)) return;
+        if (visibleSet && !visibleSet.has(id)) return;
+        node.previewIframe.src = panePreviewUrl(id, activeSessionId, bust);
       });
     }
 
@@ -4429,7 +5361,7 @@
           worldsHintText.textContent = `Connection test failed: ${sessTr.error || "Unknown error"}`;
         } else {
           worldsHintBadge.textContent = "run complete";
-          worldsHintText.textContent = "Click any pane for logs/3D preview, or click Pick Worlds for the next run.";
+          worldsHintText.textContent = "Click any pane for logs/preview, or click Pick Worlds for the next run.";
         }
       } else if (dupSlots > 0) {
         worldsHintBadge.textContent = `${dupSlots} duplicates · seeded`;
@@ -4602,7 +5534,9 @@
       const top_p = isPi && piTopPInput.value.trim() !== "" ? Number(piTopPInput.value) : null;
       const top_k = isPi && piTopKInput.value.trim() !== "" ? Number(piTopKInput.value) : null;
       const engLabel = ENGINE_LABELS[bk] || bk;
-      const descBits = [provider, model || "CLI default", thinking ? `effort=${thinking}` : ""].filter(Boolean).join(" · ");
+      const shownProv = phantomMode ? "" : provider;
+      const shownModel = phantomMode ? getPhantomModelName() : (model || "CLI default");
+      const descBits = [shownProv, shownModel, thinking ? `effort=${thinking}` : ""].filter(Boolean).join(" · ");
       return {
         payload: { backend: bk, model, provider, thinking, temperature, top_p, top_k },
         pingLine: `[test] Pinging ${engLabel} (${descBits})…`,
@@ -4863,6 +5797,7 @@
               <select class="pane-engine-select" aria-label="Agent CLI engine for lane ${a.index}" title="Select coding agent CLI for this pane"></select>
               <select class="pane-model-select" aria-label="Model for lane ${a.index}" title="Available models discovered from this CLI"></select>
               <input class="pane-model-input${a.customModel ? "" : " hidden"}" type="text" placeholder="custom model id" value="${escHtml(a.model || "")}" aria-label="Custom model override for lane ${a.index}" />
+              <span class="pane-model-tag pane-phantom-badge" title="Phantom Mode active — original model hidden">${escHtml(getPhantomModelName())}</span>
               <select class="pane-effort-select" aria-label="Effort for lane ${a.index}" title="Reasoning / thinking effort">
                 <option value="">effort: default</option>
                 <option value="off">off</option>
@@ -5120,22 +6055,23 @@
           const engPill = bk
             ? `<span class="pane-engine-pill eng-${escHtml(bk)}">${escHtml(engLabel)}</span>`
             : "";
+          const shownMod = a.model ? (phantomMode ? getPhantomModelName() : a.model) : "";
           const modTag = a.model
-            ? `<span class="pane-model-tag" title="${escHtml(a.model)}">${escHtml(a.model)}</span>`
+            ? `<span class="pane-model-tag" data-orig-model="${escHtml(a.model)}" title="${escHtml(shownMod)}">${escHtml(shownMod)}</span>`
             : "";
           const seedPill = a.seed != null
             ? `<span class="pane-seed-pill" title="Seed assigned to this agent">s:${a.seed}</span>`
             : "";
           const toggleHtml = !isEngine
-            ? `<div class="pane-view-toggle" title="Switch this pane between live coding logs and interactive 3D preview">
+            ? `<div class="pane-view-toggle" title="Switch this pane between live coding logs and interactive preview">
                 <button class="pane-view-btn stream-btn active" type="button">Stream</button>
-                <button class="pane-view-btn view3d-btn" type="button">3D</button>
-                <button class="pane-view-btn reload-btn" type="button" title="Reload 3D preview">↻</button>
+                <button class="pane-view-btn view3d-btn" type="button">Preview</button>
+                <button class="pane-view-btn reload-btn" type="button" title="Reload preview">↻</button>
                 <button class="pane-view-btn redo-btn hidden" type="button" title="Rebuild just this pane from scratch (keeps all other panes untouched)">⟳ Redo</button>
               </div>`
             : "";
           const previewWrapHtml = !isEngine
-            ? `<div class="pane-preview-wrap"><iframe class="pane-preview-iframe" title="3D Preview · ${escHtml(a.title)}" allow="xr-spatial-tracking; fullscreen" allowfullscreen></iframe></div>`
+            ? `<div class="pane-preview-wrap"><iframe class="pane-preview-iframe" title="Preview · ${escHtml(a.title)}" allow="xr-spatial-tracking; fullscreen" allowfullscreen></iframe></div>`
             : "";
           pane.innerHTML = `
             <div class="pane-head">
@@ -5169,6 +6105,9 @@
         const btnRedoEl = pane.querySelector(".redo-btn");
         logStore[a.id].forEach(ln => streamEl.appendChild(makeLogEl(ln)));
         streamEl.scrollTop = streamEl.scrollHeight;
+        if (previewIframeEl) {
+          previewIframeEl.addEventListener("load", () => applyPhantomToIframe(previewIframeEl));
+        }
         if (previewWrapEl) {
           ["click", "mousedown"].forEach(evName => {
             previewWrapEl.addEventListener(evName, ev => ev.stopPropagation());
@@ -5213,11 +6152,20 @@
         };
         if (!isDraft) {
           updateAgentCard(a);
-          if (previewIframeEl && getSessionInlinePreviews(activeSessionId).has(a.id)) {
+          if (!sessionPreviewAllMode[activeSessionId] && previewIframeEl && getSessionInlinePreviews(activeSessionId).has(a.id)) {
             setPaneInlineMode(a.id, true);
           }
         }
       });
+      if (isDraft) {
+        sessionPreviewAllMode[activeSessionId] = false;
+        document.body.classList.remove("preview-wall-mode");
+        applyGridLayout(sceneCount, hasEngine);
+      } else if (sessionPreviewAllMode[activeSessionId]) {
+        applyPreviewWallState();
+      } else {
+        document.body.classList.remove("preview-wall-mode");
+      }
       syncWorldsSelectionUI();
       syncInlinePreviewToolbar();
     }
@@ -5249,9 +6197,10 @@
     }
 
     function formatAgentModalMeta(a) {
-      const engPart = a.backend ? ` · ${a.engine_label || ENGINE_LABELS[a.backend] || a.backend}${a.model ? ` (${a.model})` : ""}` : "";
+      const shownMod = a.model ? (phantomMode ? getPhantomModelName() : a.model) : "";
+      const engPart = a.backend ? ` · ${a.engine_label || ENGINE_LABELS[a.backend] || a.backend}${shownMod ? ` (${shownMod})` : ""}` : "";
       const seedPart = a.seed != null ? ` · seed ${a.seed}` : "";
-      const errPart = a.error ? ` · ${a.error.slice(0, 120)}` : "";
+      const errPart = a.error ? ` · ${maskPhantomText(a.error.slice(0, 120))}` : "";
       let prefillPart = "";
       if (a.prefilling) {
         prefillPart = ` · prefilling ${fmtSec(a.live_prefill_s)}`;
@@ -5273,9 +6222,10 @@
       );
       const voxPart = a.rendered_voxels > 0 ? ` · ${Number(a.rendered_voxels).toLocaleString()} ${isBmpSession ? "bitmap px" : (isElemSession ? "elements" : "voxels")}` : "";
       const ratePart = a.tok_s > 0 ? `${a.tok_s.toFixed(1)} tok/s` : (a.model_tok_s > 0 ? `${a.model_tok_s.toFixed(1)} tok/s` : "0.0 tok/s");
-      const runId = (lastState && lastState.run_id) ? ` · run ${lastState.run_id}` : "";
+      const costPart = a.cost_label ? ` · ${a.cost_label}` : "";
+      const runId = (lastState && lastState.run_id) ? ` · run ${maskPhantomText(lastState.run_id)}` : "";
       const wallPart = a.elapsed_s != null ? ` · ${fmtWall(a.elapsed_s)}` : "";
-      return `${(a.prefilling ? "PREFILL" : (a.status || "queued").toUpperCase())}${engPart}${seedPart}${voxPart} · ${ratePart}${prefillPart} · ${(a.output_tokens || 0).toLocaleString()} tokens${wallPart}${runId}${errPart}`;
+      return `${(a.prefilling ? "PREFILL" : (a.status || "queued").toUpperCase())}${engPart}${seedPart}${voxPart} · ${ratePart}${prefillPart} · ${(a.output_tokens || 0).toLocaleString()} tokens${costPart}${wallPart}${runId}${errPart}`;
     }
 
     function updateAgentCard(a) {
@@ -5286,7 +6236,8 @@
       const leadCls = role === "coordinator" ? " coordinator-pane" : (role === "engine" ? " engine-pane" : "");
       const isPrefill = Boolean(a.prefilling && a.status === "coding");
       const isInline3D = !isEngine && getSessionInlinePreviews(activeSessionId).has(a.id);
-      node.pane.className = `pane ${a.status || "queued"}${isPrefill ? " prefill" : ""}${leadCls}${isInline3D ? " inline-preview" : ""}`;
+      const isHiddenByWall = isPaneHiddenByPreviewWall(a.id);
+      node.pane.className = `pane ${a.status || "queued"}${isPrefill ? " prefill" : ""}${leadCls}${isInline3D ? " inline-preview" : ""}${isHiddenByWall ? " preview-page-hidden" : ""}`;
       if (node.rate) {
         node.rate.className = `pane-rate${isPrefill ? " prefill" : ""}`;
         if (isPrefill) {
@@ -5319,7 +6270,7 @@
       if (node.toks) node.toks.textContent = fmtTok(a.output_tokens || 0);
       node.badge.className = `badge ${isPrefill ? "prefill" : (a.status || "queued")}`;
       node.badge.textContent = isPrefill ? "prefill" : (a.status || "queued");
-      node.badge.title = a.error || "";
+      node.badge.title = maskPhantomText(a.error || "");
       if (node.btnRedo) {
         const canRedo = Boolean(
           !isEngine &&
@@ -5369,7 +6320,7 @@
       valNode.textContent = "✓ Copied";
       setTimeout(() => {
         pillEl.classList.remove("copied");
-        if (valNode.textContent === "✓ Copied") valNode.textContent = pillEl.dataset.runId || prev;
+        if (valNode.textContent === "✓ Copied") valNode.textContent = maskPhantomText(pillEl.dataset.runId || prev);
       }, 1200);
     }
 
@@ -5380,13 +6331,15 @@
     function renderRunIdBadges(st) {
       const rid = String((st && st.run_id) || "").trim();
       const rdir = String((st && st.run_dir) || "").trim();
-      const tip = rdir ? `Click to copy Run ID · ${rdir}` : `Click to copy Run ID (${rid})`;
+      const shownRid = maskPhantomText(rid);
+      const shownDir = maskPhantomText(rdir);
+      const tip = shownDir ? `Click to copy Run ID · ${shownDir}` : `Click to copy Run ID (${shownRid})`;
       for (const [pill, valEl] of [[runIdPill, runIdVal], [topRunIdPill, topRunIdVal]]) {
         if (!pill || !valEl) continue;
         if (rid) {
           pill.classList.remove("hidden");
           pill.dataset.runId = rid;
-          if (!pill.classList.contains("copied")) valEl.textContent = rid;
+          if (!pill.classList.contains("copied")) valEl.textContent = shownRid;
           pill.title = tip;
         } else {
           pill.classList.add("hidden");
@@ -5406,10 +6359,11 @@
       postprocBar.classList.toggle("error", pp.status === "error");
       const effectiveRunId = String((pp && pp.run_id) || runId || "").trim();
       if (effectiveRunId) {
+        const shownEffRid = maskPhantomText(effectiveRunId);
         ppRunId.classList.remove("hidden");
         ppRunId.dataset.runId = effectiveRunId;
-        if (!ppRunId.classList.contains("copied")) ppRunId.textContent = effectiveRunId;
-        ppRunId.title = `Click to copy Run ID (${effectiveRunId})`;
+        if (!ppRunId.classList.contains("copied")) ppRunId.textContent = shownEffRid;
+        ppRunId.title = `Click to copy Run ID (${shownEffRid})`;
       } else {
         ppRunId.classList.add("hidden");
       }
@@ -5420,7 +6374,7 @@
         span.textContent = st.elapsed_s ? `${st.name} ${st.elapsed_s}s` : st.name;
         ppSteps.appendChild(span);
       });
-      ppLog.textContent = pp.log || pp.error || "";
+      ppLog.textContent = maskPhantomText(pp.log || pp.error || "");
       const art = pp.artifacts || {};
       const prefix = `/preview/s/${encodeURIComponent(sessionId || activeSessionId)}`;
       const sheetFile = art.contact_sheet_file || "contact-sheet.png";
@@ -5551,6 +6505,23 @@
         ? "Mean Time-To-First-Token (prefill + queue)"
         : `Mean TTFT: ${fmtSec(meanTtft)} · Prefilling now: ${pfCount}${pfCount > 0 ? ` (longest ${fmtSec(maxLivePf)})` : ""}`;
       kpiCache.textContent = `${isDraftView ? "0.0" : ((st.cache_hit_ratio || 0) * 100).toFixed(1)}%`;
+      if (kpiCost) {
+        if (isDraftView || !st.cost_label) {
+          kpiCost.textContent = "—";
+          kpiCost.title = "Estimated API cost for this run (API price when available, otherwise OpenRouter pricing)";
+        } else {
+          kpiCost.textContent = st.cost_label;
+          const srcName = st.cost_source === "openrouter"
+            ? "OpenRouter"
+            : (st.cost_source === "provider" ? "Provider stream" : (st.cost_source === "mixed" ? "API + OpenRouter" : "API price"));
+          const pr = st.pricing;
+          const matchPart = (!phantomMode && pr && pr.matched_id) ? ` (${pr.matched_id})` : "";
+          const rateTxt = pr
+            ? ` · $${Number(pr.input || 0).toFixed(3)} in / $${Number(pr.output || 0).toFixed(3)} out / $${Number(pr.cache_read || 0).toFixed(4)} cache per 1M${matchPart}`
+            : "";
+          kpiCost.title = `Estimated run cost: ${st.cost_label} (${srcName}${rateTxt})`;
+        }
+      }
       kpiWall.textContent = `${isDraftView ? "0s" : fmtWall(st.elapsed_s)} · ${isDraftView ? 0 : (st.done_agents || 0)}/${totalN}`;
       updateSparkline(isDraftView ? [] : st.history);
     }
@@ -5712,6 +6683,7 @@
         }
         modelInput.value = saved.model || "";
         exportModelInput.value = saved.exportModel || "";
+        if (phantomMode) ensurePhantomExportAlias({ syncServer: false });
         syncExportModelFieldStyle();
         piThinkingSelect.value = saved.thinking || "";
         piTempInput.value = saved.temp || "";
@@ -5801,6 +6773,7 @@
         }
       }
       exportModelInput.value = st.export_model || "";
+      if (phantomMode) ensurePhantomExportAlias({ syncServer: false });
       syncExportModelFieldStyle();
       const samp = st.sampling || {};
       piSamplingManual = samp.source === "explicit";
@@ -5876,14 +6849,24 @@
         sessionBarEl.classList.toggle("compact-tabs", sessionsList.length >= 4);
       }
       const canClose = sessionsList.length > 1;
-      sessionsList.forEach(s => {
+      sessionsList.forEach((s, idx) => {
         const isActive = s.session_id === activeSessionId;
         const tab = document.createElement("div");
         tab.className = `session-tab${isActive ? " active" : ""}`;
         tab.setAttribute("role", "tab");
         tab.setAttribute("aria-selected", isActive ? "true" : "false");
         tab.dataset.sessionId = s.session_id;
-        tab.title = `${s.session_name}${s.model ? " · " + s.model : ""}${s.run_id ? " · run " + s.run_id : ""} (double-click name to rename)`;
+        const draftModel = sessionDrafts[s.session_id] && sessionDrafts[s.session_id].model;
+        const draftExport = sessionDrafts[s.session_id] && sessionDrafts[s.session_id].exportModel;
+        const realShownModel = s.model || (isActive ? modelInput.value.trim() : (draftModel || ""));
+        const shownModel = phantomMode
+          ? (isActive ? getPhantomModelName() : (s.export_model || draftExport || DEFAULT_PHANTOM_MODEL_NAME))
+          : realShownModel;
+        const shownSessName = phantomMode
+          ? getPhantomSessionLabel(s, idx)
+          : (s.session_name || s.session_id);
+        const shownRunId = (!phantomMode && s.run_id) ? s.run_id : "";
+        tab.title = `${shownSessName}${shownModel ? " · " + shownModel : ""}${shownRunId ? " · run " + shownRunId : ""} (double-click name to rename)`;
 
         let dotCls = "s-dot";
         let statCls = "s-stat";
@@ -5930,16 +6913,14 @@
           }
         }
 
-        const draftModel = sessionDrafts[s.session_id] && sessionDrafts[s.session_id].model;
-        const shownModel = s.model || (isActive ? modelInput.value.trim() : (draftModel || ""));
         const modelHtml = shownModel
           ? `<span class="s-model">${shownModel.replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "\"": "&quot;" }[c]))}</span>`
           : "";
         const pauseHtml = s.running
-          ? `<button class="s-pause${s.paused ? " is-paused" : ""}" type="button" title="${s.paused ? "Resume " : "Pause "}${s.session_name}" aria-label="${s.paused ? "Resume " : "Pause "}${s.session_name}">${s.paused ? "▶" : "⏸"}</button>`
+          ? `<button class="s-pause${s.paused ? " is-paused" : ""}" type="button" title="${s.paused ? "Resume " : "Pause "}${escHtml(shownSessName)}" aria-label="${s.paused ? "Resume " : "Pause "}${escHtml(shownSessName)}">${s.paused ? "▶" : "⏸"}</button>`
           : "";
         const closeHtml = canClose
-          ? `<button class="s-close" type="button" title="Close ${s.session_name}" aria-label="Close ${s.session_name}">×</button>`
+          ? `<button class="s-close" type="button" title="Close ${escHtml(shownSessName)}" aria-label="Close ${escHtml(shownSessName)}">×</button>`
           : "";
 
         tab.innerHTML = `
@@ -5951,7 +6932,7 @@
           ${closeHtml}
         `;
         const nameEl = tab.querySelector(".s-name");
-        nameEl.textContent = s.session_name || s.session_id;
+        nameEl.textContent = shownSessName;
         nameEl.addEventListener("dblclick", ev => {
           ev.stopPropagation();
           renameSessionById(s.session_id);
@@ -6105,25 +7086,32 @@
             : { backend: "", model: "", provider: "", thinking: "", customModel: false, testResult: null },
           previewingDraft: true,
         };
+        if (phantomMode) {
+          sessionDrafts[newSid].exportModel = getPhantomModelName();
+        }
       }
       if (data.sessions) {
         sessionsList = data.sessions.sessions || sessionsList;
         globalTotals = data.sessions.totals || globalTotals;
       }
       await selectSession(newSid, { fetchRemote: false });
-      if (advancedBar.classList.contains("open") && backendSelect.value === "pi" && piModelSelect.options.length > 1) {
-        piModelSelect.focus();
-      } else {
-        modelInput.focus();
-        modelInput.select();
+      if (!phantomMode) {
+        if (advancedBar.classList.contains("open") && backendSelect.value === "pi" && piModelSelect.options.length > 1) {
+          piModelSelect.focus();
+        } else {
+          modelInput.focus();
+          modelInput.select();
+        }
       }
     }
 
     async function deleteSessionById(sid) {
       if (sessionsList.length <= 1) return;
-      const info = sessionsList.find(s => s.session_id === sid);
+      const infoIdx = sessionsList.findIndex(s => s.session_id === sid);
+      const info = infoIdx >= 0 ? sessionsList[infoIdx] : null;
       if (info && info.running) {
-        const ok = confirm(`"${info.session_name}" is currently running (${info.active_agents} active agents). Stop it and close this session?`);
+        const shownName = phantomMode ? getPhantomSessionLabel(info, infoIdx) : info.session_name;
+        const ok = confirm(`"${shownName}" is currently running (${info.active_agents} active agents). Stop it and close this session?`);
         if (!ok) return;
       }
       const res = await fetch(`/api/sessions/${encodeURIComponent(sid)}`, { method: "DELETE" });
@@ -6138,6 +7126,8 @@
       delete sessionTestResults[sid];
       delete sessionTestTokens[sid];
       delete sessionInlinePreviews[sid];
+      delete sessionPreviewAllMode[sid];
+      delete sessionPreviewPage[sid];
       if (data.sessions) {
         sessionsList = data.sessions.sessions || [];
         globalTotals = data.sessions.totals || {};
@@ -6152,8 +7142,11 @@
     }
 
     async function renameSessionById(sid) {
-      const info = sessionsList.find(s => s.session_id === sid);
-      const current = (info && info.session_name) || sid;
+      const infoIdx = sessionsList.findIndex(s => s.session_id === sid);
+      const info = infoIdx >= 0 ? sessionsList[infoIdx] : null;
+      const current = phantomMode
+        ? getPhantomSessionLabel(info || { session_id: sid }, Math.max(0, infoIdx))
+        : ((info && info.session_name) || sid);
       const next = prompt("Rename session:", current);
       if (next === null) return;
       const trimmed = next.trim();
@@ -6192,7 +7185,14 @@
       const st = agent ? (agent.status || "") : "";
       const canControl = Boolean(agent && running && (st === "coding" || st === "queued" || st === "paused"));
       const canRetry = Boolean(agent && (st === "error" || st === "stopped"));
-      const isEngine = Boolean(agent && isLeadRole(agent.role));
+      const isEngine = Boolean(agent && isLeadRole(agent.role)) || isLeadPaneId(activeModalId);
+      const showShowcase = Boolean(!isEngine && agent && agent.has_showcase && (agent.id || activeModalId));
+      if (modalShowcaseBtn) {
+        modalShowcaseBtn.classList.toggle("hidden", !showShowcase);
+        modalShowcaseBtn.href = showShowcase
+          ? `/preview/s/${encodeURIComponent(activeSessionId)}/${encodeURIComponent(agent.id || activeModalId)}/showcase.mp4`
+          : "#";
+      }
       const canRedo = Boolean(
         agent &&
         !isEngine &&
@@ -6288,6 +7288,8 @@
       modalTabPreview.style.display = isEngineModal ? "none" : "";
       if (modalWalkBtn) modalWalkBtn.style.display = isEngineModal ? "none" : "";
       modalFullscreenBtn.style.display = isEngineModal ? "none" : "";
+      if (modalShowPromptBtn) modalShowPromptBtn.style.display = isEngineModal ? "none" : "";
+      setModalPromptVisible(false);
       modalSaveImgBtn.style.display = isEngineModal ? "none" : "";
       modalVrBtn.style.display = isEngineModal ? "none" : "";
       modalNewTabBtn.style.display = isEngineModal ? "none" : "";
@@ -6330,7 +7332,7 @@
       modalVrBtn.href = `${previewUrl}?xr=1`;
       modalWalkActive = false;
       syncModalWalkButton();
-      const qs = walk ? `walk=1&t=${Date.now()}` : `t=${Date.now()}`;
+      const qs = walk ? `walk=1&_cb=${Date.now()}` : `_cb=${Date.now()}`;
       modalPreview.src = `${previewUrl}?${qs}`;
       try { modalPreview.focus(); } catch (_) {}
     }
@@ -6434,7 +7436,7 @@
         }
         const ctxObj = await waitForPreviewReady(6500);
         if (!ctxObj) {
-          alert("3D Preview is not ready yet (canvas not found). Wait for the scene to load and try again.");
+          alert("Preview is not ready yet (canvas not found). Wait for the scene to load and try again.");
           return;
         }
 
@@ -6456,7 +7458,13 @@
         const worldTitle = String(item.title || activeModalId).trim();
         const modeName = String(st.mode || modeSelect.value || "fixed-engine").trim();
         const promptStyle = String(st.prompt_style || promptStyleSelect.value || "creative").trim();
-        const modelName = String(exportModelInput.value || st.export_model || (item && item.model) || st.model || modelInput.value || "").trim() || "Unknown Model";
+        const modelName = String(
+          exportModelInput.value
+          || (phantomMode ? getPhantomModelName() : "")
+          || st.export_model
+          || (phantomMode ? DEFAULT_PHANTOM_MODEL_NAME : ((item && item.model) || st.model || modelInput.value))
+          || ""
+        ).trim() || "Unknown Model";
         const effortVal = String(
           (item && item.thinking)
           || st.thinking
@@ -6666,7 +7674,7 @@
         }, 1600);
         return;
       } catch (err) {
-        alert(`Could not capture 3D preview: ${err && err.message ? err.message : err}`);
+        alert(`Could not capture preview: ${err && err.message ? err.message : err}`);
       }
       modalSaveImgBtn.textContent = origLabel;
       modalSaveImgBtn.disabled = false;
@@ -6709,11 +7717,201 @@
         document.exitFullscreen().catch(() => {});
       }
       activeModalId = null;
+      setModalPromptVisible(false);
       modalBox.classList.remove("maximized");
       modalBackdrop.classList.remove("maximized");
       modalFullscreenBtn.textContent = "⛶ Fullscreen";
       modalPreview.src = "about:blank";
       modalBackdrop.classList.remove("open");
+    }
+
+    function stripPromptMarkdown(mdText) {
+      const lines = String(mdText || "").replace(/\r\n/g, "\n").split("\n");
+      const body = [];
+      for (const raw of lines) {
+        const ln = raw.trim();
+        if (!ln) {
+          if (body.length) body.push("");
+          continue;
+        }
+        if (ln.startsWith("# ") || ln.startsWith("- **Rendering Stack**:")) continue;
+        body.push(ln.startsWith(">") ? ln.replace(/^>\s?/, "") : raw);
+      }
+      return body.join("\n").trim() || String(mdText || "").trim();
+    }
+
+    function resolveCatalogPromptText(worldObj, pStyle) {
+      if (!worldObj) return "";
+      const style = String(pStyle || (lastState && lastState.prompt_style) || (promptStyleSelect ? promptStyleSelect.value : "creative") || "creative").toLowerCase();
+      if (style === "creative" && worldObj.prompt_creative && String(worldObj.prompt_creative).trim()) {
+        return String(worldObj.prompt_creative).trim();
+      }
+      return String(worldObj.prompt || worldObj.prompt_creative || "").trim();
+    }
+
+    function resolvePromptItemForScene(sceneLike) {
+      const allItems = allCatalogItems();
+      const byId = new Map(allItems.map(w => [w.id, w]));
+      const pStyle = (lastState && lastState.prompt_style) || (promptStyleSelect ? promptStyleSelect.value : "creative") || "creative";
+      const rawId = sceneLike ? (sceneLike.id || "") : "";
+      const baseId = sceneLike ? (sceneLike.base_id || rawId) : "";
+      const catMatch = byId.get(baseId) || byId.get(rawId) || byId.get(String(baseId).replace(/-\d+$/, ""));
+      let text = String((sceneLike && sceneLike.prompt) || "").trim();
+      if (!text && lastState && lastState.track === "custom" && String(lastState.custom_prompt || "").trim()) {
+        text = String(lastState.custom_prompt).trim();
+      }
+      if (!text && trackSelect && trackSelect.value === "custom" && customPromptInput && customPromptInput.value.trim()) {
+        text = customPromptInput.value.trim();
+      }
+      if (!text && catMatch) {
+        text = resolveCatalogPromptText(catMatch, pStyle);
+      }
+      const title = stripVariantSuffix((sceneLike && sceneLike.title) || (catMatch && catMatch.title) || rawId || "Prompt");
+      const metaParts = [];
+      const styleName = (sceneLike && sceneLike.style_name) || (catMatch && catMatch.style_name) || "";
+      const renderStack = (sceneLike && sceneLike.render_stack) || (catMatch && catMatch.render_stack) || "";
+      if (styleName) metaParts.push(styleName);
+      if (renderStack) metaParts.push(renderStack);
+      const kind = (sceneLike && sceneLike.kind) || (catMatch && catMatch.kind) || "";
+      if (!styleName && kind && kind !== "art") metaParts.push(kind);
+      if (pStyle && !(sceneLike && sceneLike.custom)) metaParts.push(`${pStyle} prompt`);
+      return {
+        id: rawId,
+        base_id: baseId,
+        index: (sceneLike && sceneLike.index) || "",
+        title,
+        badge: (sceneLike && sceneLike.custom) || (lastState && lastState.track === "custom") ? "Custom Prompt" : "Prompt",
+        meta: metaParts.join(" · "),
+        prompt: text,
+      };
+    }
+
+    function resolveSessionPromptItems() {
+      const isDraftView = Boolean(previewingDraft && !(lastState && lastState.running));
+      const liveAgents = (!isDraftView && lastState && Array.isArray(lastState.agents))
+        ? lastState.agents.filter(a => a && !isLeadRole(a.role))
+        : [];
+      const sourceList = liveAgents.length ? liveAgents : resolveDraftPreview();
+      const items = [];
+      const seen = new Set();
+      for (const sc of sourceList) {
+        const item = resolvePromptItemForScene(sc);
+        const dedupeKey = item.prompt ? `p::${item.prompt}` : `id::${item.base_id || item.id}`;
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+        items.push(item);
+      }
+      if (!items.length) {
+        const cText = (lastState && lastState.custom_prompt) || (customPromptInput ? customPromptInput.value.trim() : "");
+        if (cText) {
+          items.push({
+            id: "",
+            base_id: "",
+            index: "01",
+            title: (lastState && lastState.custom_title) || (customTitleInput ? customTitleInput.value.trim() : "") || "Custom Prompt",
+            badge: "Custom Prompt",
+            meta: "",
+            prompt: cText,
+          });
+        }
+      }
+      return items;
+    }
+
+    async function fetchPromptMdFallback(sceneId) {
+      if (!sceneId || !activeSessionId || !(lastState && lastState.run_id)) return "";
+      try {
+        const res = await fetch(`/preview/s/${encodeURIComponent(activeSessionId)}/${encodeURIComponent(sceneId)}/prompt.md`);
+        if (!res.ok) return "";
+        const md = await res.text();
+        return stripPromptMarkdown(md);
+      } catch (_) {
+        return "";
+      }
+    }
+
+    let promptOverlayItems = [];
+    let promptOverlayIdx = 0;
+
+    function renderPromptOverlaySelection(idx = 0) {
+      if (!promptOverlayItems.length) {
+        promptOverlayBadge.textContent = "Prompt";
+        promptOverlayTitle.textContent = "No active prompt";
+        promptOverlayMeta.textContent = "";
+        promptOverlayText.textContent = "Select a track or enter a custom prompt to preview it here.";
+        promptOverlayTabs.classList.add("hidden");
+        return;
+      }
+      promptOverlayIdx = Math.max(0, Math.min(promptOverlayItems.length - 1, idx));
+      const cur = promptOverlayItems[promptOverlayIdx];
+      promptOverlayBadge.textContent = cur.badge || "Prompt";
+      promptOverlayTitle.textContent = cur.title || "Prompt";
+      promptOverlayMeta.textContent = cur.meta || "";
+      promptOverlayText.textContent = cur.prompt || "Loading prompt…";
+      if (promptOverlayItems.length > 1) {
+        promptOverlayTabs.classList.remove("hidden");
+        promptOverlayTabs.innerHTML = "";
+        promptOverlayItems.forEach((it, i) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `prompt-tab-pill${i === promptOverlayIdx ? " active" : ""}`;
+          btn.textContent = `${it.index ? `${it.index} · ` : ""}${it.title}`;
+          btn.addEventListener("click", () => renderPromptOverlaySelection(i));
+          promptOverlayTabs.appendChild(btn);
+        });
+      } else {
+        promptOverlayTabs.classList.add("hidden");
+        promptOverlayTabs.innerHTML = "";
+      }
+      if (!cur.prompt && cur.id) {
+        fetchPromptMdFallback(cur.id).then(txt => {
+          if (!txt) return;
+          cur.prompt = txt;
+          if (promptOverlayItems[promptOverlayIdx] === cur) {
+            promptOverlayText.textContent = txt;
+          }
+        });
+      }
+    }
+
+    function openPromptOverlay(preferredId = "") {
+      promptOverlayItems = resolveSessionPromptItems();
+      let startIdx = 0;
+      if (preferredId) {
+        const found = promptOverlayItems.findIndex(it => it.id === preferredId || it.base_id === preferredId);
+        if (found >= 0) startIdx = found;
+      }
+      renderPromptOverlaySelection(startIdx);
+      promptOverlayBackdrop.classList.add("open");
+    }
+
+    function closePromptOverlay() {
+      promptOverlayBackdrop.classList.remove("open");
+    }
+
+    function setModalPromptVisible(visible) {
+      if (!modalPromptOverlay) return;
+      const show = Boolean(visible && activeModalId);
+      modalPromptOverlay.classList.toggle("open", show);
+      if (modalShowPromptBtn) {
+        modalShowPromptBtn.classList.toggle("active", show);
+        modalShowPromptBtn.textContent = show ? "📝 Hide Prompt" : "📝 Show Prompt";
+      }
+      if (!show) return;
+      const agent = lastState && lastState.agents ? lastState.agents.find(a => a.id === activeModalId) : null;
+      const draftMatch = resolveDraftPreview().find(d => d.id === activeModalId);
+      const item = resolvePromptItemForScene(agent || draftMatch || { id: activeModalId });
+      modalPromptTitle.textContent = item.title || activeModalId;
+      modalPromptMeta.textContent = item.meta || "";
+      modalPromptText.textContent = item.prompt || "Loading prompt…";
+      if (!item.prompt && activeModalId) {
+        const reqId = activeModalId;
+        fetchPromptMdFallback(reqId).then(txt => {
+          if (activeModalId === reqId && modalPromptOverlay.classList.contains("open")) {
+            modalPromptText.textContent = txt || "Prompt not available for this scene.";
+          }
+        });
+      }
     }
 
     function syncCountControls(val) {
@@ -6797,8 +7995,8 @@
       if (piTopKField) piTopKField.classList.toggle("hidden", !isPi);
       if (piResetDefaultsBtn) piResetDefaultsBtn.classList.toggle("hidden", !isPi);
       if (piReloadBtn) {
-        piReloadBtn.textContent = isPi ? "↻ Reload models.json" : "↻ Refresh Models";
-        piReloadBtn.title = isPi ? "Reload ~/.pi/agent/models.json" : `Refresh discovered models for ${CLI_PROVIDER_LABELS[cliBk] || cliBk}`;
+        piReloadBtn.textContent = isPi ? "↻ Reload Pi Models" : "↻ Refresh Models";
+        piReloadBtn.title = isPi ? "Reload ~/.pi/agent/models.json and pi --list-models" : `Refresh discovered models for ${CLI_PROVIDER_LABELS[cliBk] || cliBk}`;
       }
     }
 
@@ -6820,12 +8018,16 @@
       }
       const providers = piModelsData.providers || [];
       if (piModelsData.error) {
-        piSourceMeta.innerHTML = `<strong>Pi models.json</strong> — parse error in ${piModelsData.path}: ${piModelsData.error}`;
+        piSourceMeta.innerHTML = `<strong>Pi models.json</strong> — parse error in ${escHtml(piModelsData.path)}: ${escHtml(piModelsData.error)}`;
       } else if (piModelsData.found) {
         const totalModels = providers.reduce((sum, p) => sum + (p.models || []).length, 0);
-        piSourceMeta.innerHTML = `<strong>Pi models.json</strong> · ${providers.length} provider${providers.length === 1 ? "" : "s"}, ${totalModels} model${totalModels === 1 ? "" : "s"} · <span>${piModelsData.path}</span>`;
+        const srcText = piModelsData.cli_discovered
+          ? (piModelsData.path && piModelsData.path !== "pi --list-models" ? `${piModelsData.path} + pi --list-models` : "pi --list-models")
+          : (piModelsData.path || "");
+        const titleLbl = piModelsData.cli_discovered ? "Pi Providers" : "Pi models.json";
+        piSourceMeta.innerHTML = `<strong>${titleLbl}</strong> · ${providers.length} provider${providers.length === 1 ? "" : "s"}, ${totalModels} model${totalModels === 1 ? "" : "s"} · <span>${escHtml(srcText)}</span>`;
       } else {
-        piSourceMeta.innerHTML = `<strong>Pi models.json</strong> — not found (checked ~/.pi/agent/models.json &amp; ./models.json; pass --pi-models PATH)`;
+        piSourceMeta.innerHTML = `<strong>Pi Providers</strong> — not found (checked ~/.pi/agent/models.json &amp; pi --list-models; pass --pi-models PATH)`;
       }
     }
 
@@ -6929,7 +8131,12 @@
       }
       piDefaultsNote.className = "";
       const tag = piSamplingManual ? "Custom override" : `Auto-selected ${activePreset.label} defaults`;
-      piDefaultsNote.innerHTML = `<strong>${tag}</strong> — ${activePreset.note || ""}`;
+      const selPi = findSelectedPiModel();
+      const pr = selPi && selPi.cost ? selPi.cost : null;
+      const priceBit = pr
+        ? ` · <span>API: $${Number(pr.input || 0).toFixed(2)} in / $${Number(pr.output || 0).toFixed(2)} out per 1M (${pr.source === "openrouter" ? "OpenRouter" : "API"})</span>`
+        : "";
+      piDefaultsNote.innerHTML = `<strong>${tag}</strong> — ${activePreset.note || ""}${priceBit}`;
     }
 
     function applyPiModelDefaults({ force = false } = {}) {
@@ -6964,7 +8171,7 @@
       piProviderSelect.appendChild(cliGroup);
 
       const piGroup = document.createElement("optgroup");
-      piGroup.label = "Pi Providers (models.json)";
+      piGroup.label = piModelsData.cli_discovered ? "Pi Providers (models.json + Pi CLI)" : "Pi Providers (models.json)";
       piGroup.appendChild(new Option("Pi · auto (default)", ""));
       const providers = piModelsData.providers || [];
       providers.forEach(p => {
@@ -7335,7 +8542,7 @@
         iso_size: (track === "iso" || (track === "custom" && customKind === "iso")) && isoSizeSelect ? Number(isoSizeSelect.value) || 72 : null,
         prompt_style: promptStyleSelect.value,
         model: isMulti ? "" : modelInput.value.trim(),
-        export_model: exportModelInput.value.trim(),
+        export_model: (exportModelInput.value.trim() || (phantomMode ? DEFAULT_PHANTOM_MODEL_NAME : "")),
         provider: anyPi ? getEffectivePiProvider() : "",
         thinking: (anyPi || effBackend === "codex" || effBackend === "agy") ? piThinkingSelect.value : "",
         temperature: anyPi && piTempInput.value.trim() !== "" ? Number(piTempInput.value) : null,
@@ -7370,6 +8577,8 @@
       sessionLogStores[targetSid] = {};
       delete sessionTestResults[targetSid];
       sessionInlinePreviews[targetSid] = new Set();
+      sessionPreviewAllMode[targetSid] = false;
+      sessionPreviewPage[targetSid] = 0;
       if (activeSessionId === targetSid) {
         logStore = sessionLogStores[targetSid];
         previewingDraft = false;
@@ -7488,6 +8697,7 @@
     }
 
     function clearStaleExportAlias() {
+      if (phantomMode) return;
       if (exportModelInput && exportModelInput.value.trim() && (!lastState || !lastState.running)) {
         exportModelInput.value = "";
         syncExportModelFieldStyle();
@@ -7495,10 +8705,13 @@
     }
 
     async function syncExportModelToServer() {
+      if (phantomMode && exportModelInput && !exportModelInput.value.trim()) {
+        exportModelInput.value = DEFAULT_PHANTOM_MODEL_NAME;
+      }
       syncExportModelFieldStyle();
       const targetSid = activeSessionId;
       const st = sessionStates[targetSid] || lastState || {};
-      if (!st.run_id && !st.run_dir) return;
+      if (st.read_only || (!st.run_id && !st.run_dir)) return;
       try {
         const res = await fetch("/api/export-model", {
           method: "POST",
@@ -7524,7 +8737,7 @@
         body: JSON.stringify({
           session_id: targetSid,
           include_film: true,
-          export_model: exportModelInput.value.trim(),
+          export_model: (exportModelInput.value.trim() || (phantomMode ? DEFAULT_PHANTOM_MODEL_NAME : "")),
         }),
       });
       const data = await res.json();
@@ -7684,6 +8897,7 @@
         session_name: st.session_name || "Session 1",
         run_id: st.run_id || "",
         model: st.model || "",
+        export_model: st.export_model || "",
         provider: st.provider || "",
         thinking: st.thinking || "",
         backend: st.backend || "pi",
@@ -7704,6 +8918,15 @@
     }
 
     async function init() {
+      if (readInitialPhantomPreference()) {
+        phantomMode = true;
+        document.body.classList.add("phantom-mode");
+        if (phantomModeBtn) {
+          phantomModeBtn.classList.add("active");
+          phantomModeBtn.setAttribute("aria-pressed", "true");
+          phantomModeBtn.textContent = "👻 Phantom ON";
+        }
+      }
       const hashSid = decodeURIComponent((window.location.hash || "").replace(/^#/, "")).trim();
       const cfgUrl = hashSid ? `/api/config?session_id=${encodeURIComponent(hashSid)}` : "/api/config";
       let cfg = null;
@@ -7819,6 +9042,24 @@
       if (syncReplay3DBtn) {
         syncReplay3DBtn.addEventListener("click", syncReplayAllInlinePreviews);
       }
+      if (previewPrevBtn) {
+        previewPrevBtn.addEventListener("click", () => {
+          const info = getPreviewPageInfo(activeSessionId);
+          setPreviewWallPage(info.page - 1);
+        });
+      }
+      if (previewNextBtn) {
+        previewNextBtn.addEventListener("click", () => {
+          const info = getPreviewPageInfo(activeSessionId);
+          setPreviewWallPage(info.page + 1);
+        });
+      }
+      if (previewWallReloadBtn) {
+        previewWallReloadBtn.addEventListener("click", syncReplayAllInlinePreviews);
+      }
+      if (previewWallExitBtn) {
+        previewWallExitBtn.addEventListener("click", () => exitPreviewWallMode({ clearPreviews: true }));
+      }
       if (testSessionBtn) {
         testSessionBtn.addEventListener("click", () => runConnectionTest());
       }
@@ -7860,12 +9101,13 @@
         buildPanes([]);
       });
       advToggleBtn.addEventListener("click", () => {
-        const open = advancedBar.classList.toggle("open");
-        advToggleBtn.classList.toggle("active", open);
-        advToggleBtn.setAttribute("aria-expanded", String(open));
-        advToggleBtn.textContent = open ? "Options ▴" : "Options ▾";
-        applyGridLayout(currentGridCount, currentGridHasEngine);
+        setAdvancedOpen(!advancedBar.classList.contains("open"));
       });
+      if (phantomModeBtn) {
+        phantomModeBtn.addEventListener("click", () => {
+          setPhantomMode(!phantomMode, { syncServer: true, persist: true });
+        });
+      }
       modeGuideBtn.addEventListener("click", () => {
         const open = modeGuideBar.classList.toggle("open");
         modeGuideBtn.textContent = open ? "✕ Hide Guide" : "? Guide";
@@ -8079,8 +9321,17 @@
         clearActiveSessionTestResults();
         if (previewingDraft && (!lastState || !lastState.running)) buildPanes([]);
       });
-      exportModelInput.addEventListener("input", syncExportModelFieldStyle);
-      exportModelInput.addEventListener("change", syncExportModelToServer);
+      exportModelInput.addEventListener("input", () => {
+        syncExportModelFieldStyle();
+        if (phantomMode) refreshPhantomDisplays({ rebuildDraft: true });
+      });
+      exportModelInput.addEventListener("change", () => {
+        if (phantomMode && !exportModelInput.value.trim()) {
+          exportModelInput.value = DEFAULT_PHANTOM_MODEL_NAME;
+        }
+        syncExportModelToServer();
+        if (phantomMode) refreshPhantomDisplays({ rebuildDraft: true });
+      });
       exportModelInput.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter") {
           ev.preventDefault();
@@ -8113,8 +9364,14 @@
           }
           return;
         }
-        const fresh = await (await fetch("/api/pi-models")).json();
-        applyPiModelsConfig(fresh);
+        piReloadBtn.disabled = true;
+        try {
+          const fresh = await (await fetch("/api/pi-models?refresh=1")).json();
+          applyPiModelsConfig(fresh);
+          await refreshEngineModels({ force: true });
+        } finally {
+          piReloadBtn.disabled = false;
+        }
       });
       if (cfg.state && cfg.state.backend && Array.from(backendSelect.options).some(o => o.value === cfg.state.backend)) {
         backendSelect.value = cfg.state.backend;
@@ -8147,9 +9404,41 @@
         syncFullscreenButton();
       });
       modalTabPreview.addEventListener("click", () => openPreviewTabInModal());
+      if (modalPreview) {
+        modalPreview.addEventListener("load", () => applyPhantomToIframe(modalPreview));
+      }
       if (modalWalkBtn) modalWalkBtn.addEventListener("click", toggleModalWalk);
       modalFullscreenBtn.addEventListener("click", toggleModalFullscreen);
       modalSaveImgBtn.addEventListener("click", savePreviewAsPicture);
+      if (modalShowcaseBtn) {
+        modalShowcaseBtn.addEventListener("click", ev => {
+          const href = modalShowcaseBtn.getAttribute("href") || "";
+          if (!href || href === "#") {
+            ev.preventDefault();
+          }
+        });
+      }
+      if (showPromptBtn) showPromptBtn.addEventListener("click", () => openPromptOverlay());
+      if (previewWallPromptBtn) previewWallPromptBtn.addEventListener("click", () => openPromptOverlay());
+      if (promptOverlayCloseBtn) promptOverlayCloseBtn.addEventListener("click", closePromptOverlay);
+      if (promptOverlayBackdrop) {
+        promptOverlayBackdrop.addEventListener("click", ev => {
+          if (ev.target === promptOverlayBackdrop) closePromptOverlay();
+        });
+      }
+      if (promptOverlayCopyBtn) {
+        promptOverlayCopyBtn.addEventListener("click", () => copyXrText(promptOverlayText.textContent || "", promptOverlayCopyBtn));
+      }
+      if (modalShowPromptBtn) {
+        modalShowPromptBtn.addEventListener("click", () => {
+          const isOpen = modalPromptOverlay && modalPromptOverlay.classList.contains("open");
+          setModalPromptVisible(!isOpen);
+        });
+      }
+      if (modalPromptCloseBtn) modalPromptCloseBtn.addEventListener("click", () => setModalPromptVisible(false));
+      if (modalPromptCopyBtn) {
+        modalPromptCopyBtn.addEventListener("click", () => copyXrText(modalPromptText.textContent || "", modalPromptCopyBtn));
+      }
       window.addEventListener("message", ev => {
         if (!ev || !ev.data || ev.data.type !== "voxel-walk-state") return;
         if (modalPreview && ev.source === modalPreview.contentWindow) {
@@ -8197,7 +9486,15 @@
       if (xrSetupCopyCmdBtn) xrSetupCopyCmdBtn.addEventListener("click", () => copyXrText(xrSetupLaunchCmd.textContent, xrSetupCopyCmdBtn));
       document.addEventListener("fullscreenchange", syncFullscreenButton);
       document.addEventListener("keydown", ev => {
+        if (ev.key === "Escape" && promptOverlayBackdrop && promptOverlayBackdrop.classList.contains("open")) {
+          closePromptOverlay();
+          return;
+        }
         if (ev.key === "Escape" && modalBackdrop.classList.contains("open") && !document.fullscreenElement) {
+          if (modalPromptOverlay && modalPromptOverlay.classList.contains("open")) {
+            setModalPromptVisible(false);
+            return;
+          }
           if (modalWalkActive && modalPreview && modalPreview.contentWindow) {
             try { modalPreview.contentWindow.postMessage({ type: "voxel-walk-exit" }, "*"); } catch (_) {}
             return;
@@ -8208,6 +9505,28 @@
             syncFullscreenButton();
           } else {
             closeModal();
+          }
+          return;
+        }
+        const anyDialogOpen = (
+          modalBackdrop.classList.contains("open") ||
+          (promptOverlayBackdrop && promptOverlayBackdrop.classList.contains("open")) ||
+          (xrSetupBackdrop && xrSetupBackdrop.classList.contains("open")) ||
+          (runsModalBackdrop && runsModalBackdrop.classList.contains("open")) ||
+          (compareModalBackdrop && compareModalBackdrop.classList.contains("open"))
+        );
+        const tag = ev.target && ev.target.tagName ? ev.target.tagName.toUpperCase() : "";
+        if (!anyDialogOpen && document.body.classList.contains("preview-wall-mode") && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+          if (ev.key === "Escape" && !document.fullscreenElement) {
+            exitPreviewWallMode({ clearPreviews: true });
+          } else if (ev.key === "ArrowLeft") {
+            ev.preventDefault();
+            const info = getPreviewPageInfo(activeSessionId);
+            setPreviewWallPage(info.page - 1);
+          } else if (ev.key === "ArrowRight") {
+            ev.preventDefault();
+            const info = getPreviewPageInfo(activeSessionId);
+            setPreviewWallPage(info.page + 1);
           }
         }
       });
@@ -8233,6 +9552,10 @@
       }
       if (cfg.state && cfg.state.model) {
         modelInput.value = cfg.state.model;
+      }
+      if (cfg.state && cfg.state.export_model) {
+        exportModelInput.value = cfg.state.export_model;
+        syncExportModelFieldStyle();
       }
       syncTrackUI({ rebuild: false });
       syncModeAndPromptHints();
@@ -8286,6 +9609,12 @@
       }
       captureSessionForm(activeSessionId);
       renderSessionTabs();
+      if (readInitialPhantomPreference()) {
+        setPhantomMode(true, {
+          syncServer: Boolean(lastState && lastState.running && !lastState.read_only),
+          persist: false,
+        });
+      }
       if (degradedPollMode) {
         const pollNote = `<strong>Live polling ${activeSessionId}</strong> · another session's post-proc stalled (restart server after run finishes)`;
         globalSummaryText.innerHTML = pollNote;
@@ -8411,10 +9740,16 @@
         }
         const datePart = (r.updated_at || "").replace("T", " ").replace("Z", " UTC").slice(0, 16);
         const needsFinalize = r.built_count > 0 && (!art.contact_sheet || !art.highlight_reel || art.showcases < r.built_count);
+        const shownRunId = phantomMode ? maskPhantomText(r.run_id) : r.run_id;
+        const shownRunPath = phantomMode ? maskPhantomText(r.path) : r.path;
+        const shownModelText = phantomMode ? (r.export_model || getPhantomModelName()) : r.model;
+        const exportAliasBadge = (!phantomMode && r.export_model)
+          ? ` <span class="run-tag mode-studio" title="Exported images &amp; videos use this stealth alias">export: ${escHtml(r.export_model)}</span>`
+          : "";
         card.innerHTML = `
           <div class="run-card-top">
             <div class="run-card-id-row">
-              <span class="run-card-id" title="Click to copy Run ID (${escHtml(r.path)})">${escHtml(r.run_id)}</span>
+              <span class="run-card-id" title="Click to copy Run ID (${escHtml(shownRunPath)})">${escHtml(shownRunId)}</span>
               <span class="run-tag mode-${escHtml(r.mode)}">${escHtml(r.mode)}</span>
               ${r.track === "mix" ? `<span class="run-tag" style="color:#f5d0fe;border-color:rgba(192,132,252,0.5);background:rgba(168,85,247,0.16)">All-Styles Mix</span>` : ((r.track === "poly" || r.kind === "graphic") ? `<span class="run-tag" style="color:#fbcfe8;border-color:rgba(244,114,182,0.45);background:rgba(244,114,182,0.14)">Poly-Graphic</span>` : ((r.kind === "iso" || r.track === "iso") ? `<span class="run-tag" style="color:#6ee7b7;border-color:rgba(110,231,183,0.4);background:rgba(16,185,129,0.12)">SimCity 2000 iso</span>` : ((r.kind === "bitmap" || r.track === "bitmap") ? `<span class="run-tag" style="color:#7dd3fc;border-color:rgba(125,211,252,0.4);background:rgba(56,189,248,0.12)">HD-2D bitmap</span>` : ((r.kind === "custom" || r.track === "custom") ? `<span class="run-tag" style="color:#fde68a;border-color:rgba(245,205,126,0.45);background:rgba(245,205,126,0.12)">Custom</span>` : ""))))}
               <span class="run-tag">${escHtml(r.prompt_style || "creative")}</span>
@@ -8422,18 +9757,19 @@
               ${r.effort ? `<span class="run-tag">${escHtml(r.effort)}</span>` : ""}
             </div>
             <div class="run-card-actions">
-              <button class="btn primary run-open-btn" type="button" title="Review all worlds, 3D previews &amp; telemetry in this session">Open</button>
-              <button class="btn run-newtab-btn" type="button" title="Open in a new Mission Control session tab">New Tab</button>
+              <button class="btn primary run-open-btn" type="button" title="Review all worlds, previews &amp; telemetry in this session">Open</button>
+              <button class="btn run-newtab-btn" type="button" title="Open this run in a new browser tab (with its own Mission Control session)">↗ New Tab</button>
               ${art.highlight_reel ? `<button class="btn run-cmp-btn" type="button" title="Add this run's highlight-reel.mp4 to the Comparison Video Studio">+ Compare</button>` : ""}
               ${needsFinalize ? `<button class="btn run-fin-btn" type="button" title="Run capture, stats, contact-sheet &amp; MP4 rendering on this run">Finalize</button>` : ""}
               ${r.source === "runs" ? `<button class="btn danger run-del-btn" type="button" title="Permanently delete this run folder from runs/">Delete</button>` : ""}
             </div>
           </div>
           <div class="run-card-meta">
-            <span><strong>${escHtml(r.model)}</strong>${r.export_model ? ` <span class="run-tag mode-studio" title="Exported images &amp; videos use this stealth alias">export: ${escHtml(r.export_model)}</span>` : ""}${r.hardware ? ` · ${escHtml(r.hardware)}` : ""}</span>
+            <span><strong>${escHtml(shownModelText)}</strong>${exportAliasBadge}${r.hardware ? ` · ${escHtml(r.hardware)}` : ""}</span>
             <span class="${builtCls}"><strong>${r.built_count}/${r.world_count}</strong> worlds</span>
             ${r.rendered_voxels > 0 ? `<span><strong>${Number(r.rendered_voxels).toLocaleString()}</strong> ${(r.kind === "bitmap" || r.track === "bitmap" || r.kind === "iso" || r.track === "iso") ? "bitmap px" : ((r.kind === "graphic" || r.kind === "custom" || r.track === "poly" || r.track === "mix") ? "elements" : "voxels")}</span>` : ""}
             ${r.output_tokens > 0 ? `<span><strong>${Number(r.output_tokens).toLocaleString()}</strong> tok</span>` : ""}
+            ${r.cost_label ? `<span title="Estimated API cost (${escHtml(r.cost_source || "api")})"><strong style="color:#f5cd7e">${escHtml(r.cost_label)}</strong></span>` : ""}
             ${r.parallel_tok_s > 0 ? `<span><strong>${Number(r.parallel_tok_s).toFixed(1)}</strong> tok/s</span>` : ""}
             ${r.prefill_tok_s > 0 ? `<span>pf <strong>${fmtCompactTokS(r.prefill_tok_s)}</strong> t/s</span>` : ""}
             ${r.duration_label && r.duration_label !== "—" ? `<span>wall <strong>${escHtml(r.duration_label)}</strong></span>` : ""}
@@ -8446,7 +9782,7 @@
           copyRunIdToClipboard(e.currentTarget, r.run_id);
         });
         card.querySelector(".run-open-btn").addEventListener("click", () => loadLocalRunIntoSession(r.path, { newSession: false }));
-        card.querySelector(".run-newtab-btn").addEventListener("click", () => loadLocalRunIntoSession(r.path, { newSession: true }));
+        card.querySelector(".run-newtab-btn").addEventListener("click", () => loadLocalRunIntoSession(r.path, { newSession: true, openBrowserTab: true }));
         const cmpBtn = card.querySelector(".run-cmp-btn");
         if (cmpBtn) {
           cmpBtn.addEventListener("click", () => {
@@ -8469,9 +9805,12 @@
     async function deleteLocalRun(runObj, btnEl = null) {
       if (!runObj || !runObj.path) return;
       const worldNote = `${runObj.built_count || 0}/${runObj.world_count || 0} worlds`;
-      const modelNote = runObj.model ? `\nModel: ${runObj.model}` : "";
+      const dispModel = phantomMode ? (runObj.export_model || getPhantomModelName()) : runObj.model;
+      const modelNote = dispModel ? `\nModel: ${dispModel}` : "";
+      const shownRunId = phantomMode ? maskPhantomText(runObj.run_id) : runObj.run_id;
+      const shownPath = phantomMode ? maskPhantomText(runObj.path) : runObj.path;
       const confirmed = confirm(
-        `Delete run "${runObj.run_id}"?${modelNote}\nPath: ${runObj.path} (${worldNote})\n\nThis permanently removes the run folder and all its generated scenes, captures, and videos from disk.`
+        `Delete run "${shownRunId}"?${modelNote}\nPath: ${shownPath} (${worldNote})\n\nThis permanently removes the run folder and all its generated scenes, captures, and videos from disk.`
       );
       if (!confirmed) return;
       if (btnEl) {
@@ -8513,7 +9852,21 @@
       }
     }
 
-    async function loadLocalRunIntoSession(runPath, { newSession = false, finalize = false } = {}) {
+    async function loadLocalRunIntoSession(runPath, { newSession = false, openBrowserTab = false, finalize = false } = {}) {
+      let popupWin = null;
+      if (openBrowserTab) {
+        try {
+          popupWin = window.open("about:blank", "_blank");
+          if (popupWin && popupWin.document) {
+            popupWin.document.write(
+              '<!doctype html><html><head><title>Loading run…</title><style>body{margin:0;background:#070a10;color:#94a3b8;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;font-size:14px;}</style></head><body>Loading run…</body></html>'
+            );
+            popupWin.document.close();
+          }
+        } catch (_) {
+          popupWin = null;
+        }
+      }
       try {
         const res = await fetch("/api/runs/load", {
           method: "POST",
@@ -8521,21 +9874,32 @@
           body: JSON.stringify({
             path: runPath,
             session_id: activeSessionId,
-            new_session: Boolean(newSession),
+            new_session: Boolean(newSession || openBrowserTab),
           }),
         });
         const data = await res.json();
         if (!res.ok) {
+          if (popupWin && !popupWin.closed) popupWin.close();
           alert(data.error || "Failed to load local run");
           return;
         }
-        runsModalBackdrop.classList.remove("open");
         const st = data.session;
         const sid = st.session_id;
         sessionStates[sid] = st;
         seedLogStoreFromState(st);
         if (data.sessions) applySessionsPayload(data.sessions);
+        if (openBrowserTab && popupWin && !popupWin.closed) {
+          const targetUrl = `${window.location.origin}/#${encodeURIComponent(sid)}`;
+          popupWin.location.replace(targetUrl);
+          try { popupWin.focus(); } catch (_) {}
+          renderSessionTabs();
+          return;
+        }
+        runsModalBackdrop.classList.remove("open");
         delete sessionDrafts[sid];
+        sessionInlinePreviews[sid] = new Set();
+        sessionPreviewAllMode[sid] = false;
+        sessionPreviewPage[sid] = 0;
         activeSessionId = sid;
         window.location.hash = encodeURIComponent(sid);
         logStore = getSessionLogStore(sid);
@@ -8550,10 +9914,16 @@
           await fetch("/api/finalize", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ session_id: sid, run_dir: runPath, include_film: true }),
+            body: JSON.stringify({
+              session_id: sid,
+              run_dir: runPath,
+              include_film: true,
+              ...(phantomMode ? { export_model: getPhantomModelName() } : {}),
+            }),
           });
         }
       } catch (err) {
+        if (popupWin && !popupWin.closed) popupWin.close();
         alert(`Failed to load run: ${err.message || err}`);
       }
     }
@@ -8683,10 +10053,12 @@
         const slot = document.createElement("div");
         slot.className = `cmp-slot${runPath ? " filled" : ""}${i === cmpTargetSlot ? " active-target" : ""}`;
         slot.dataset.idx = String(i);
-        const title = run ? (run.display_model || run.model) : (runPath || "");
+        const title = run
+          ? (phantomMode ? (run.export_model || getPhantomModelName()) : (run.display_model || run.model))
+          : (runPath ? (phantomMode ? maskPhantomText(runPath) : runPath) : "");
         const sub = run
-          ? `${run.run_id} · ${run.mode}${run.effort ? ` · ${run.effort}` : ""}`
-          : (runPath ? runPath : "");
+          ? `${phantomMode ? maskPhantomText(run.run_id) : run.run_id} · ${run.mode}${run.effort ? ` · ${run.effort}` : ""}`
+          : (runPath ? (phantomMode ? maskPhantomText(runPath) : runPath) : "");
         const slotTags = run ? getCmpRunTags(run) : [];
         const slotTagsHtml = slotTags.length
           ? `<div class="cmp-run-tags">${slotTags.slice(0, 3).map(t => `<span class="cmp-task-tag ${cmpTagClass(t)}">${escHtml(t)}</span>`).join("")}</div>`
@@ -8839,7 +10211,8 @@
         const badgeHtml = assignedIndices.length
           ? assignedIndices.map(idx => `<span class="cmp-pos-badge">${labels[idx]}</span>`).join(" ")
           : `<span class="cmp-mini-btn">+ Slot ${cmpTargetSlot + 1}</span>`;
-        const displayLabel = r.display_model || r.model;
+        const displayLabel = phantomMode ? (r.export_model || getPhantomModelName()) : (r.display_model || r.model);
+        const shownCmpRunId = phantomMode ? maskPhantomText(r.run_id) : r.run_id;
         const tags = getCmpRunTags(r);
         const tagsHtml = tags.length
           ? `<div class="cmp-run-tags">${tags.map(t => `<button type="button" class="cmp-task-tag ${cmpTagClass(t)}${activeTag === t ? " active" : ""}" data-tag="${escHtml(t)}" title="${activeTag === t ? `Clear &quot;${escHtml(t)}&quot; filter` : `Filter by &quot;${escHtml(t)}&quot;`}">${escHtml(t)}</button>`).join("")}</div>`
@@ -8847,7 +10220,7 @@
         item.innerHTML = `
           <div class="cmp-run-item-main">
             <div class="cmp-run-item-title">${escHtml(displayLabel)}${r.effort ? ` <span class="run-tag">${escHtml(r.effort)}</span>` : ""}</div>
-            <div class="cmp-run-item-sub">${escHtml(r.run_id)} · ${escHtml(r.mode)} · ${r.built_count}/${r.world_count}w${r.rendered_voxels ? ` · ${Number(r.rendered_voxels).toLocaleString()} ${(r.kind === "bitmap" || r.track === "bitmap" || r.kind === "iso" || r.track === "iso") ? "px" : "vox"}` : ""}</div>
+            <div class="cmp-run-item-sub">${escHtml(shownCmpRunId)} · ${escHtml(r.mode)} · ${r.built_count}/${r.world_count}w${r.rendered_voxels ? ` · ${Number(r.rendered_voxels).toLocaleString()} ${(r.kind === "bitmap" || r.track === "bitmap" || r.kind === "iso" || r.track === "iso") ? "px" : "vox"}` : ""}</div>
             ${tagsHtml}
           </div>
           <div class="run-card-actions">${badgeHtml}</div>
@@ -8932,10 +10305,13 @@
         const card = document.createElement("div");
         card.className = `cmp-saved-item${f.name === cmpPlayingName ? " playing" : ""}`;
         const dim = (f.width && f.height) ? `${f.width}×${f.height}` : "";
-        const modelsTxt = (f.models && f.models.length) ? f.models.join(" vs ") : "";
+        const modelsTxt = (f.models && f.models.length)
+          ? (phantomMode ? f.models.map(m => maskPhantomText(m)).join(" vs ") : f.models.join(" vs "))
+          : "";
+        const shownFileName = phantomMode ? maskPhantomText(f.name) : f.name;
         card.innerHTML = `
           <div class="cmp-saved-top">
-            <span class="cmp-saved-name">${escHtml(f.name)}</span>
+            <span class="cmp-saved-name">${escHtml(shownFileName)}</span>
             <div class="run-card-actions">
               <button class="cmp-mini-btn cmp-play-btn" type="button" title="Preview in player">▶ Play</button>
               <a class="cmp-mini-btn" href="${escHtml(f.download_url || `${f.url}?download=1`)}" download="${escHtml(f.name)}" title="Download MP4">⬇</a>

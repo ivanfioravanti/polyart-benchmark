@@ -1,8 +1,9 @@
 # PolyArt Benchmark (28 Visual Styles · Up to 24 Parallel Agents)
 
+[![LocalArena](https://img.shields.io/badge/LocalArena-localarena.ai-38bdf8.svg)](https://localarena.ai)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](./LICENSE)
 
-An open-ended **multi-style visual, spatial, parallel-throughput, and autonomous-execution benchmark** for AI coding agents — evolved from *Voxel Art Benchmark* (originally inspired by the viral *Voxel Pagoda* prompt) to span **28 distinct visual styles**: 3D Voxels, HD-2D Pixel Art, SimCity 2000 Isometric Cities, Voxel Animation, and **24 unique Poly-Graphic rendering stacks** (GLSL SDF Raymarching, Spider-Verse Halftone 3D, Translucent Gummy & SSS, GPU Curl-Noise Particles, Old-Master Oil Painting, Impressionist Impasto, Storybook Watercolor, Isometric Vector SVG, Photorealistic PBR 3D, Mode-7, Sumi-e, PS1 3D, Cel-Shaded 3D/2D, Stained Glass, Claymation, Kinetic ASCII & more).
+An open-ended **multi-style visual, spatial, parallel-throughput, and autonomous-execution benchmark** for AI coding agents by **[LocalArena](https://localarena.ai)** — evolved from *Voxel Art Benchmark* (originally inspired by the viral *Voxel Pagoda* prompt) to span **28 distinct visual styles**: 3D Voxels, HD-2D Pixel Art, SimCity 2000 Isometric Cities, Voxel Animation, and **24 unique Poly-Graphic rendering stacks** (GLSL SDF Raymarching, Spider-Verse Halftone 3D, Translucent Gummy & SSS, GPU Curl-Noise Particles, Old-Master Oil Painting, Impressionist Impasto, Storybook Watercolor, Isometric Vector SVG, Photorealistic PBR 3D, Mode-7, Sumi-e, PS1 3D, Cel-Shaded 3D/2D, Stained Glass, Claymation, Kinetic ASCII & more).
 
 The benchmark defaults to **24 standalone creations built with 4 concurrent agents** (`--worlds 24 --parallel 4`) and scales cleanly to **any `--worlds N` (1–24 in [`worlds.json`](./worlds.json)) and `--parallel K` concurrency (1–24)** — while keeping the original Tier 1 Voxel worlds intact for apples-to-apples comparisons with earlier runs.
 
@@ -290,4 +291,4 @@ Every **Voxel Forge / Lumina** world (`fixed-engine` / `studio` runs, including 
 
 ## License
 
-This project is licensed under the **MIT + NO CLAUDE License (`MITNC-1.0`)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`) — see [`LICENSE`](./LICENSE) for full terms.
+Copyright © 2026 [LocalArena](https://localarena.ai). This project is licensed under the **MIT + NO CLAUDE License (`MITNC-1.0`)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`) — see [`LICENSE`](./LICENSE) for full terms.

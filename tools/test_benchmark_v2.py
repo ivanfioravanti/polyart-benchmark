@@ -1271,7 +1271,7 @@ class MultiSessionArenaTests(unittest.TestCase):
 
                 code, body = get_raw(f"/preview/s/{sid}/medieval-castle/index.html")
                 self.assertEqual(code, 404)
-                self.assertIn("3D Preview Unavailable", body)
+                self.assertIn("Preview Unavailable", body)
                 self.assertIn("#06080d", body)
                 self.assertIn("stream stall watchdog triggered", body)
 
@@ -3128,16 +3128,26 @@ class MultiSessionArenaTests(unittest.TestCase):
             finally:
                 hub.close_all()
 
-        # 8. Mission Control HTML contains per-pane/session test & inline 3D preview controls
+        # 8. Mission Control HTML contains per-pane/session test & inline preview controls
         html_txt = arena.ARENA_HTML.read_text(encoding="utf-8")
         self.assertIn('id="testSessionBtn"', html_txt)
         self.assertIn('class="pane-test-btn"', html_txt)
         self.assertIn("/api/test-connection", html_txt)
         self.assertIn('id="toggleAll3DBtn"', html_txt)
         self.assertIn('id="syncReplay3DBtn"', html_txt)
+        self.assertIn('id="previewWallBar"', html_txt)
+        self.assertIn('id="previewPrevBtn"', html_txt)
+        self.assertIn('id="previewNextBtn"', html_txt)
+        self.assertIn('id="previewPagePills"', html_txt)
+        self.assertIn('id="previewWallExitBtn"', html_txt)
+        self.assertIn("PREVIEW_PAGE_SIZE = 4", html_txt)
+        self.assertIn("body.preview-wall-mode", html_txt)
+        self.assertIn("/index.html?_cb=${bust}", html_txt)
+        self.assertNotIn("/index.html?t=${bust}", html_txt)
         self.assertIn('class="pane-view-toggle"', html_txt)
+        self.assertIn('class="pane-view-btn view3d-btn" type="button">Preview</button>', html_txt)
         self.assertIn("Logs All", html_txt)
-        self.assertIn("3D Preview All", html_txt)
+        self.assertIn("Preview All", html_txt)
         self.assertIn("ui_updated", html_txt)
         self.assertIn("knownServerBootId", html_txt)
 
@@ -4842,6 +4852,322 @@ window.__POLY_BENCH__ = { ready: true, count: 42, style: 'isometric_vector_svg',
         self.assertIn('<option value="custom" selected>Custom / None</option>', html_txt)
         self.assertIn('<option value="art">Voxel Art</option>', html_txt)
         self.assertNotIn('<option value="art" selected>Voxel Art</option>', html_txt)
+
+    def test_pi_cli_models_discovery_merges_builtin_providers_like_mistral(self):
+        from unittest import mock
+
+        sample_cli_out = (
+            "provider                    model                                               context  max-out  thinking  images\n"
+            "Local - mlx-serve           ddalcu/Inkling-2-Mini-MLX-8bit                      1.0M     1.0M     yes       yes   \n"
+            "dgx-spark                   deepseek-v4.1-flash-1214                            1.0M     128K     yes       yes   \n"
+            "mistral                     codestral-latest                                    256K     4.1K     no        no    \n"
+            "mistral                     mistral-large-4                                     1.0M     262.1K   yes       yes   \n"
+            "mistral                     mistral-5-flash                                     1.0M     256K     yes       yes   \n"
+        )
+        parsed_cli = arena._parse_pi_list_models_output(sample_cli_out)
+        by_pid = {p["id"]: p for p in parsed_cli}
+        self.assertIn("Local - mlx-serve", by_pid)
+        self.assertEqual(by_pid["Local - mlx-serve"]["models"][0]["id"], "ddalcu/Inkling-2-Mini-MLX-8bit")
+        self.assertIn("mistral", by_pid)
+        mistral_models = {m["id"]: m for m in by_pid["mistral"]["models"]}
+        self.assertEqual(set(mistral_models.keys()), {"codestral-latest", "mistral-large-4", "mistral-5-flash"})
+        self.assertEqual(mistral_models["mistral-large-4"]["contextWindow"], 1000000)
+        self.assertTrue(mistral_models["mistral-large-4"]["reasoning"])
+        self.assertEqual(mistral_models["codestral-latest"]["contextWindow"], 256000)
+        self.assertFalse(mistral_models["codestral-latest"]["reasoning"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            mpath = Path(tmp) / "models.json"
+            mpath.write_text(
+                json.dumps(
+                    {
+                        "providers": {
+                            "dgx-spark": {
+                                "name": "DGX Spark Custom",
+                                "models": [
+                                    {"id": "deepseek-v4.1-flash-1214", "name": "DS Custom Name", "temperature": 0.9},
+                                ],
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with mock.patch.object(arena, "discover_pi_cli_models", return_value=parsed_cli):
+                merged = arena.load_pi_models(explicit_path=mpath, include_cli=True)
+            self.assertTrue(merged["found"])
+            self.assertTrue(merged["cli_discovered"])
+            merged_by_pid = {p["id"]: p for p in merged["providers"]}
+            self.assertIn("dgx-spark", merged_by_pid)
+            self.assertIn("mistral", merged_by_pid)
+            self.assertIn("Local - mlx-serve", merged_by_pid)
+            # Custom models.json metadata is preserved while CLI fills missing contextWindow/reasoning
+            ds_m = merged_by_pid["dgx-spark"]["models"][0]
+            self.assertEqual(ds_m["name"], "DS Custom Name")
+            self.assertEqual(ds_m["defaults"]["temperature"], 0.9)
+            self.assertEqual(ds_m["contextWindow"], 1000000)
+            self.assertTrue(ds_m["reasoning"])
+            # Flat engine model list includes mistral models with provider tag
+            flat = arena._pi_models_flat(merged)
+            self.assertTrue(any(m["provider"] == "mistral" and m["id"] == "mistral-large-4" for m in flat["models"]))
+
+    def test_run_cost_calculation_api_price_and_openrouter_fallback(self):
+        import pricing
+        import sheet
+        import stats as stats_mod
+        from PIL import Image
+        from unittest import mock
+
+        sample_or_payload = {
+            "data": [
+                {
+                    "id": "anthropic/claude-sonnet-5.6",
+                    "pricing": {"prompt": "0.000002", "completion": "0.00001", "input_cache_read": "0.0000001"},
+                },
+                {
+                    "id": "mistralai/mistral-large-4-0",
+                    "pricing": {"prompt": "0.0000007", "completion": "0.0000021", "input_cache_read": "0.00000007"},
+                },
+                {
+                    "id": "deepseek/deepseek-v4.1-flash-1214",
+                    "pricing": {"prompt": "0.00000015", "completion": "0.0000006", "input_cache_read": "0.000000003"},
+                },
+            ]
+        }
+        or_models = pricing._parse_openrouter_payload(sample_or_payload)
+        or_idx = pricing._build_openrouter_index(or_models)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            mpath = root / "models.json"
+            mpath.write_text(
+                json.dumps(
+                    {
+                        "providers": {
+                            "stepfun": {
+                                "models": [
+                                    {"id": "step-5", "cost": {"input": 1.0, "output": 2.7, "cacheRead": 0.1, "cacheWrite": 0}},
+                                ]
+                            },
+                            "local-dgx": {
+                                "models": [
+                                    {"id": "deepseek-v4.1-flash-1214", "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}},
+                                ]
+                            },
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            # 1. Exact API price from models.json takes priority
+            pr_step = pricing.resolve_model_pricing(
+                "step-5",
+                provider="stepfun",
+                root=root,
+                explicit_models_path=mpath,
+                allow_network=False,
+                openrouter_index=or_idx,
+            )
+            self.assertIsNotNone(pr_step)
+            self.assertEqual(pr_step["source"], "pi-models")
+            self.assertEqual(pr_step["input"], 1.0)
+            self.assertEqual(pr_step["output"], 2.7)
+            self.assertEqual(pr_step["cache_read"], 0.1)
+
+            # 2. Zero/missing API price falls back to OpenRouter pricing
+            pr_or = pricing.resolve_model_pricing(
+                "claude-sonnet-5.6",
+                provider="claude",
+                root=root,
+                explicit_models_path=mpath,
+                allow_network=False,
+                openrouter_index=or_idx,
+            )
+            self.assertIsNotNone(pr_or)
+            self.assertEqual(pr_or["source"], "openrouter")
+            self.assertAlmostEqual(pr_or["input"], 2.0, places=4)
+            self.assertAlmostEqual(pr_or["output"], 10.0, places=4)
+            self.assertAlmostEqual(pr_or["cache_read"], 0.1, places=4)
+
+            # 3. Compute exact USD cost from tokens
+            # 50k input ($2/1M = $0.10) + 20k output ($10/1M = $0.20) + 200k cache ($0.10/1M = $0.02) = $0.32
+            c_est = pricing.compute_usage_cost(
+                50_000,
+                20_000,
+                200_000,
+                model="claude-sonnet-5.6",
+                provider="claude",
+                root=root,
+                allow_network=False,
+                openrouter_index=or_idx,
+            )
+            self.assertAlmostEqual(c_est["cost_usd"], 0.32, places=6)
+            self.assertEqual(c_est["cost_label"], "$0.320")
+            self.assertEqual(c_est["cost_source"], "openrouter")
+
+            # 4. Authoritative provider-reported stream cost overrides estimation
+            ev_pi = arena.parse_stream_event(
+                json.dumps(
+                    {
+                        "type": "message_end",
+                        "message": {
+                            "role": "assistant",
+                            "id": "m1",
+                            "usage": {"input": 10000, "output": 5000, "cacheRead": 20000, "cost": {"total": 0.0425}},
+                        },
+                    }
+                ),
+                json_only=True,
+            )
+            self.assertEqual(ev_pi["usage"]["cost_usd"], 0.0425)
+            ev_claude = arena.parse_stream_event(
+                json.dumps(
+                    {
+                        "type": "result",
+                        "usage": {"input_tokens": 10000, "output_tokens": 5000},
+                        "total_cost_usd": 0.1234,
+                    }
+                ),
+                json_only=True,
+            )
+            self.assertEqual(ev_claude["usage"]["cost_usd"], 0.1234)
+
+            # 5. stats.compile_stats + sheet.render_sheet include run & per-scene cost
+            dest = prepare_run.prepare(
+                "cost-test-1",
+                "claude-sonnet-5.6",
+                worlds_count=1,
+                parallel=1,
+                mode="scratch",
+                dest_root=root,
+            )
+            (dest / "medieval-castle" / "index.html").write_text("<!doctype html><canvas></canvas>", encoding="utf-8")
+            (dest / ".captures" / "run").mkdir(parents=True, exist_ok=True)
+            (dest / ".captures" / "run" / "agent-telemetry.json").write_text(
+                json.dumps(
+                    {
+                        "agents": [
+                            {
+                                "scene": "medieval-castle",
+                                "calls": 3,
+                                "output": 20000,
+                                "input": 50000,
+                                "cache": 200000,
+                                "step_sum": 40.0,
+                                "decode_sum": 35.0,
+                                "active_wall": 45.0,
+                            }
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            hero_dir = dest / ".captures" / "heroes"
+            hero_dir.mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", (320, 180), (40, 65, 110)).save(hero_dir / "medieval-castle.png")
+            with mock.patch.object(pricing, "load_openrouter_pricing", return_value=or_idx):
+                st = stats_mod.compile_stats(dest)
+            self.assertAlmostEqual(st["scenes"][0]["cost_usd"], 0.32, places=4)
+            self.assertEqual(st["scenes"][0]["cost_label"], "$0.320")
+            self.assertAlmostEqual(st["totals"]["cost_usd"], 0.32, places=4)
+            self.assertEqual(st["totals"]["cost_label"], "$0.320")
+            out_sheet = sheet.render_sheet(
+                stats_path=dest / "benchmark-stats.json",
+                heroes_dir=hero_dir,
+                out_path=dest / "contact-sheet.png",
+            )
+            self.assertTrue(out_sheet.is_file())
+
+        # 6. UI exposes Est. Cost KPI
+        html_txt = arena.ARENA_HTML.read_text(encoding="utf-8")
+        self.assertIn('id="kpiCost"', html_txt)
+
+    def test_modal_showcase_mp4_hidden_css_live_sync_and_head_route(self):
+        import io
+        from unittest import mock
+
+        html_txt = arena.ARENA_HTML.read_text(encoding="utf-8")
+        self.assertIn(".btn.hidden { display: none !important; }", html_txt)
+        self.assertIn(".modal-actions .btn.hidden { display: none; }", html_txt)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            run_dir = root / "runs" / "showcase-test-1"
+            (run_dir / "tools").mkdir(parents=True)
+            (run_dir / "tools" / "run.json").write_text(
+                json.dumps({"run": "showcase-test-1", "model": "Test", "mode": "scratch", "worlds": ["medieval-castle"]}),
+                encoding="utf-8",
+            )
+            (run_dir / "medieval-castle").mkdir(parents=True)
+            (run_dir / "medieval-castle" / "index.html").write_text("<!doctype html><canvas></canvas>", encoding="utf-8")
+
+            hub = arena.ArenaHub(root=root)
+            try:
+                snap1 = hub.load_local_run("runs/showcase-test-1")
+                self.assertFalse(snap1["agents"][0]["has_showcase"])
+
+                # Once showcase.mp4 appears on disk (e.g. after Finalize), has_showcase flips True
+                mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+                (run_dir / "medieval-castle" / "showcase.mp4").write_bytes(mp4_bytes)
+                sess = hub.get_session(snap1["session_id"])
+                sess._scan_artifacts(run_dir)
+                snap2 = sess.aggregate_snapshot(include_logs=False)
+                self.assertTrue(snap2["agents"][0]["has_showcase"])
+
+                # Both HEAD and GET /preview/s/<sid>/<wid>/showcase.mp4 return 200 video/mp4
+                handler_cls = arena.make_handler(hub)
+                for method in ("HEAD", "GET"):
+                    h = handler_cls.__new__(handler_cls)
+                    h.path = f"/preview/s/{snap1['session_id']}/medieval-castle/showcase.mp4"
+                    h.headers = {}
+                    h.rfile = io.BytesIO(b"")
+                    h.wfile = io.BytesIO()
+                    h.server = mock.Mock(read_only_xr=False, xr_info=None)
+                    status_box = {}
+                    hdrs = {}
+                    h.send_response = lambda code, msg=None: status_box.setdefault("code", int(code))
+                    h.send_header = lambda k, v: hdrs.__setitem__(k.lower(), v)
+                    h.end_headers = lambda: None
+                    h.send_error = lambda code, msg=None: status_box.setdefault("code", int(code))
+                    if method == "HEAD":
+                        h.do_HEAD()
+                    else:
+                        h.do_GET()
+                    self.assertEqual(status_box.get("code"), 200)
+                    self.assertEqual(hdrs.get("content-type"), "video/mp4")
+                    if method == "HEAD":
+                        self.assertEqual(h.wfile.getvalue(), b"")
+                    else:
+                        self.assertEqual(h.wfile.getvalue(), mp4_bytes)
+            finally:
+                hub.close_all()
+
+    def test_phantom_mode_ui_and_stealth_controls(self):
+        import re
+
+        html_txt = arena.ARENA_HTML.read_text(encoding="utf-8")
+
+        # 1. Phantom Mode button lives in the top-right buttons group (#globalSummary)
+        m_global = re.search(r'<div id="globalSummary"[^>]*>.*?</div>', html_txt, flags=re.S)
+        self.assertIsNotNone(m_global, "Expected #globalSummary top-right buttons group")
+        self.assertIn('id="phantomModeBtn"', m_global.group(0))
+        self.assertIn("👻 Phantom", m_global.group(0))
+
+        # 2. CSS hides the original Model field, Pi Options bar, Run ID pills & draft model selectors in Phantom Mode
+        self.assertIn('id="modelField"', html_txt)
+        self.assertIn("body.phantom-mode #modelField", html_txt)
+        self.assertIn("body.phantom-mode #piBar", html_txt)
+        self.assertIn("body.phantom-mode #topRunIdPill", html_txt)
+        self.assertIn("body.phantom-mode .pane-model-select", html_txt)
+
+        # 3. Phantom Mode closes Options pane, sets Export As to "Phantom Model", anonymizes session titles, and masks visible surfaces
+        self.assertIn('const DEFAULT_PHANTOM_MODEL_NAME = "Phantom Model";', html_txt)
+        self.assertIn("function getPhantomSessionLabel(", html_txt)
+        self.assertIn("function setPhantomMode(", html_txt)
+        self.assertIn("setAdvancedOpen(false);", html_txt)
+        self.assertIn("function maskPhantomText(", html_txt)
+        self.assertIn("function applyPhantomToIframe(", html_txt)
+        self.assertIn("if (phantomMode) return;", html_txt)
 
 
 if __name__ == "__main__":
