@@ -1,0 +1,7 @@
+# PolyArt Benchmark runtime Python dependencies
+# Install Chromium after installing these packages:
+#   python -m playwright install chromium
+playwright>=1.50.0
+pillow>=10.0.0
+numpy>=1.26.0
+tiktoken>=0.7.0

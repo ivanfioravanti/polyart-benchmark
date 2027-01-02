@@ -13,6 +13,11 @@ if [ -d "$HOME/.nvm/versions/node" ]; then
   fi
 fi
 
+# Prepend repo .venv/bin to PATH so child tools & agents inherit the project virtualenv
+if [ -d "$ROOT/.venv/bin" ]; then
+  export PATH="$ROOT/.venv/bin:$PATH"
+fi
+
 PYTHON="$ROOT/.venv/bin/python"
 if [ ! -x "$PYTHON" ]; then
   PYTHON="$(command -v python3)"
@@ -22,10 +27,19 @@ fi
 # (pass --no-reload to disable; active agent runs are never interrupted mid-run)
 WANT_RELOAD=1
 WANT_OPEN=1
+case "${POLYART_NO_RELOAD:-}" in
+  1|true|TRUE|yes|YES|on|ON) WANT_RELOAD=0 ;;
+esac
+case "${POLYART_NO_OPEN:-}" in
+  1|true|TRUE|yes|YES|on|ON) WANT_OPEN=0 ;;
+esac
 for arg in "$@"; do
   case "$arg" in
     --no-reload)
       WANT_RELOAD=0
+      ;;
+    --no-open)
+      WANT_OPEN=0
       ;;
     --finalize)
       WANT_RELOAD=0

@@ -2801,7 +2801,7 @@ class MultiSessionArenaTests(unittest.TestCase):
         self.assertTrue(arena.is_transient_agent_error("Request timed out.: This operation was aborted (20)"))
         self.assertTrue(arena.is_timeout_agent_error("Request timed out.: This operation was aborted (20)"))
         self.assertTrue(arena.is_transient_agent_error("Request timed out.: Connect Timeout Error (UND_ERR_CONNECT_TIMEOUT)"))
-        self.assertTrue(arena.is_transient_agent_error("Connection error.: connect ECONNREFUSED 100.123.40.124:8000"))
+        self.assertTrue(arena.is_transient_agent_error("Connection error.: connect ECONNREFUSED 198.51.100.10:8000"))
         self.assertTrue(arena.is_transient_agent_error("Stream ended without finish_reason"))
         self.assertTrue(arena.is_transient_agent_error("503 Service Unavailable"))
         self.assertFalse(arena.is_transient_agent_error('403: {"code":403,"message":"model not allowed: stealth model"}'))
@@ -3062,7 +3062,7 @@ class MultiSessionArenaTests(unittest.TestCase):
             res_err = arena.test_engine_connection(
                 backend="pi",
                 model="deepseek-v4.1-flash",
-                provider="dgx1-tailscale",
+                provider="local-vllm",
                 thinking="high",
             )
         self.assertFalse(res_err["ok"])
@@ -3080,7 +3080,7 @@ class MultiSessionArenaTests(unittest.TestCase):
             res_ok = arena.test_engine_connection(
                 backend="pi",
                 model="deepseek-v4.1-flash",
-                provider="dgx1-tailscale",
+                provider="local-vllm",
                 thinking="high",
                 sampling={"temperature": 1.0, "top_p": 0.95},
             )
@@ -4108,7 +4108,7 @@ class MultiSessionArenaTests(unittest.TestCase):
     def test_effective_run_model_from_per_pane_specs_and_top_run_id_pill(self):
         # 1. All panes override top-bar default model -> resolve_effective_run_model returns actual pane model
         cfg_same = {
-            "model": "mtplx-qwen4-35b-a3b-optimized-quality",
+            "model": "local-qwen4-35b-a3b-optimized-quality",
             "world_specs": [
                 {"id": "soccer-super-goal-1", "model": "deepseek-v4.1-flash", "thinking": "off"},
                 {"id": "soccer-super-goal-2", "model": "deepseek-v4.1-flash", "thinking": "low"},
@@ -4858,7 +4858,7 @@ window.__POLY_BENCH__ = { ready: true, count: 42, style: 'isometric_vector_svg',
 
         sample_cli_out = (
             "provider                    model                                               context  max-out  thinking  images\n"
-            "Local - mlx-serve           ddalcu/Inkling-2-Mini-MLX-8bit                      1.0M     1.0M     yes       yes   \n"
+            "Local - mlx-serve           mlx-community/Inkling-2-Mini-MLX-8bit               1.0M     1.0M     yes       yes   \n"
             "dgx-spark                   deepseek-v4.1-flash-1214                            1.0M     128K     yes       yes   \n"
             "mistral                     codestral-latest                                    256K     4.1K     no        no    \n"
             "mistral                     mistral-large-4                                     1.0M     262.1K   yes       yes   \n"
@@ -4867,7 +4867,7 @@ window.__POLY_BENCH__ = { ready: true, count: 42, style: 'isometric_vector_svg',
         parsed_cli = arena._parse_pi_list_models_output(sample_cli_out)
         by_pid = {p["id"]: p for p in parsed_cli}
         self.assertIn("Local - mlx-serve", by_pid)
-        self.assertEqual(by_pid["Local - mlx-serve"]["models"][0]["id"], "ddalcu/Inkling-2-Mini-MLX-8bit")
+        self.assertEqual(by_pid["Local - mlx-serve"]["models"][0]["id"], "mlx-community/Inkling-2-Mini-MLX-8bit")
         self.assertIn("mistral", by_pid)
         mistral_models = {m["id"]: m for m in by_pid["mistral"]["models"]}
         self.assertEqual(set(mistral_models.keys()), {"codestral-latest", "mistral-large-4", "mistral-5-flash"})
@@ -5168,6 +5168,141 @@ window.__POLY_BENCH__ = { ready: true, count: 42, style: 'isometric_vector_svg',
         self.assertIn("function maskPhantomText(", html_txt)
         self.assertIn("function applyPhantomToIframe(", html_txt)
         self.assertIn("if (phantomMode) return;", html_txt)
+
+
+class ContainerRuntimeTests(unittest.TestCase):
+    def test_browserlib_chromium_args_native_and_container(self):
+        import browserlib
+
+        # Native macOS uses Metal ANGLE and does not disable sandbox or /dev/shm
+        mac_args = browserlib.chromium_launch_args(platform="darwin", in_container=False, env={}, is_root=False)
+        self.assertIn("--use-angle=metal", mac_args)
+        self.assertNotIn("--no-sandbox", mac_args)
+        self.assertNotIn("--disable-dev-shm-usage", mac_args)
+
+        # Native Linux non-root keeps sandbox enabled by default
+        lin_args = browserlib.chromium_launch_args(platform="linux", in_container=False, env={}, is_root=False)
+        self.assertNotIn("--use-angle=metal", lin_args)
+        self.assertNotIn("--no-sandbox", lin_args)
+        self.assertNotIn("--disable-dev-shm-usage", lin_args)
+
+        # Linux container (Docker or Apple Container) enables sandbox/shm/SwiftShader fallbacks
+        ctr_args = browserlib.chromium_launch_args(platform="linux", in_container=True, env={}, is_root=True)
+        self.assertIn("--no-sandbox", ctr_args)
+        self.assertIn("--disable-setuid-sandbox", ctr_args)
+        self.assertIn("--disable-dev-shm-usage", ctr_args)
+        self.assertIn("--use-gl=angle", ctr_args)
+        self.assertIn("--use-angle=swiftshader", ctr_args)
+
+        # Explicit env overrides work both ways (including Playwright chromium_sandbox & ignore_default_args)
+        self.assertTrue(browserlib.is_container(platform="linux", env={"POLYART_CONTAINER": "1"}))
+        self.assertFalse(browserlib.is_container(platform="linux", env={"POLYART_CONTAINER": "0"}))
+        ctr_opts = browserlib.chromium_launch_options(platform="linux", in_container=True, env={}, is_root=True)
+        self.assertIs(ctr_opts["chromium_sandbox"], False)
+        self.assertIn("--no-sandbox", ctr_opts["args"])
+        self.assertIn("--disable-dev-shm-usage", ctr_opts["args"])
+        self.assertNotIn("ignore_default_args", ctr_opts)
+
+        override_off_opts = browserlib.chromium_launch_options(
+            platform="linux",
+            in_container=True,
+            env={"POLYART_CHROMIUM_NO_SANDBOX": "0", "POLYART_CHROMIUM_DISABLE_DEV_SHM": "0", "POLYART_SWIFTSHADER": "0"},
+            is_root=True,
+        )
+        self.assertIs(override_off_opts["chromium_sandbox"], True)
+        self.assertEqual(override_off_opts["ignore_default_args"], ["--disable-dev-shm-usage"])
+        self.assertNotIn("--no-sandbox", override_off_opts["args"])
+        self.assertNotIn("--disable-dev-shm-usage", override_off_opts["args"])
+        self.assertNotIn("--use-angle=swiftshader", override_off_opts["args"])
+        self.assertNotIn("--enable-unsafe-swiftshader", override_off_opts["args"])
+
+    def test_arena_container_cli_and_env_defaults(self):
+        # Default native env binds loopback 8765
+        ap_default = arena.build_arg_parser(env={})
+        args_default = ap_default.parse_args(["--open", "--reload"])
+        opt_default = arena.resolve_launch_options(args_default, env={})
+        self.assertEqual(opt_default["host"], "127.0.0.1")
+        self.assertEqual(opt_default["port"], 8765)
+        self.assertTrue(opt_default["want_open"])
+        self.assertTrue(opt_default["want_reload"])
+
+        # --no-open overrides --open
+        args_no_open = ap_default.parse_args(["--open", "--no-open", "--reload", "--no-reload"])
+        opt_no_open = arena.resolve_launch_options(args_no_open, env={})
+        self.assertFalse(opt_no_open["want_open"])
+        self.assertFalse(opt_no_open["want_reload"])
+
+        # Container env vars configure 0.0.0.0 binding and headless no-open / no-reload
+        ctr_env = {
+            "POLYART_HOST": "0.0.0.0",
+            "POLYART_PORT": "9001",
+            "POLYART_NO_OPEN": "1",
+            "POLYART_NO_RELOAD": "1",
+        }
+        ap_ctr = arena.build_arg_parser(env=ctr_env)
+        args_ctr = ap_ctr.parse_args(["--open", "--reload"])
+        opt_ctr = arena.resolve_launch_options(args_ctr, env=ctr_env)
+        self.assertEqual(opt_ctr["host"], "0.0.0.0")
+        self.assertEqual(opt_ctr["port"], 9001)
+        self.assertFalse(opt_ctr["want_open"])
+        self.assertFalse(opt_ctr["want_reload"])
+
+    def test_container_files_and_start_sh(self):
+        import subprocess
+
+        root = catalog.ROOT
+        req = (root / "requirements.txt").read_text(encoding="utf-8")
+        for pkg in ("playwright", "pillow", "numpy", "tiktoken"):
+            self.assertIn(pkg, req)
+
+        dign = (root / ".dockerignore").read_text(encoding="utf-8")
+        for pat in (
+            "runs/",
+            ".venv/",
+            ".captures/",
+            ".git/",
+            "comparisons/",
+            "traces/",
+            "custom-prompts.json",
+            "**/.env",
+            "**/.env.*",
+            "**/.pi/",
+            "**/models.json",
+            "**/models-store.json",
+            "**/auth.json",
+            "**/*.pem",
+            "**/*.key",
+            "**/*.crt",
+        ):
+            self.assertIn(pat, dign)
+
+        # Secret exclusions must appear AFTER !examples/** so examples/ cannot re-include secrets
+        self.assertGreater(dign.index("**/.env"), dign.index("!examples/**"))
+        self.assertGreater(dign.index("**/auth.json"), dign.index("!examples/**"))
+        self.assertGreater(dign.index("**/*.pem"), dign.index("!examples/**"))
+
+        gign = (root / ".gitignore").read_text(encoding="utf-8")
+        for pat in (".env", ".env.*", ".pi/", "models.json", "models-store.json", "auth.json", "*.pem", "*.key", "*.crt", "contact-sheet.gif"):
+            self.assertIn(pat, gign)
+        self.assertGreater(gign.index("**/.env"), gign.index("!examples/**"))
+        self.assertGreater(gign.index("**/auth.json"), gign.index("!examples/**"))
+        self.assertGreater(gign.index("**/*.pem"), gign.index("!examples/**"))
+
+        dfile = (root / "Dockerfile").read_text(encoding="utf-8")
+        for tok in ("POLYART_CONTAINER=1", "POLYART_HOST=0.0.0.0", "POLYART_NO_OPEN=1", "EXPOSE 8765", "playwright install --with-deps chromium", "ffmpeg", "https://127.0.0.1:", 'CMD ["python3", "tools/arena.py"]'):
+            self.assertIn(tok, dfile)
+
+        compose = (root / "docker-compose.yml").read_text(encoding="utf-8")
+        for tok in ("shm_size:", "host.docker.internal:host-gateway", "./runs:/app/runs", "./comparisons:/app/comparisons", "127.0.0.1:${POLYART_PORT:-8765}:8765"):
+            self.assertIn(tok, compose)
+
+        start_sh = (root / "start.sh").read_text(encoding="utf-8")
+        self.assertIn("--no-open", start_sh)
+        self.assertIn("POLYART_NO_OPEN", start_sh)
+        self.assertIn("POLYART_NO_RELOAD", start_sh)
+        self.assertIn('export PATH="$ROOT/.venv/bin:$PATH"', start_sh)
+        res = subprocess.run(["bash", "-n", str(root / "start.sh")], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
 
 
 if __name__ == "__main__":

@@ -12,9 +12,10 @@ You are authoring ONE world for the **8-World Voxel Art Benchmark**. The rendere
 
 ## Commands
 
-Run from the repo root (`/Users/ifioravanti/projects/world8astra64`). Use the bundled `.venv` Python.
+Run from the repo root using `.venv/bin/python` — or, when working inside a scaffolded `runs/<run-id>/` directory (which does not create its own `.venv`), invoke the repo root's virtualenv (`../../.venv/bin/python`) or an activated virtualenv (`python3`).
 
 ```sh
+# From repo root (inside runs/<run-id>/, replace .venv/bin/python with ../../.venv/bin/python):
 # Build + render hero and 3 shot previews (also writes strip.jpg and metrics.json)
 .venv/bin/python tools/preview.py <scene-id> --t 2.0
 # Inspect the output with the read_image tool:
@@ -135,7 +136,7 @@ settings: {
 
 - Static boxes: 20k–65k target (hard cap ~80k). Each box is 1 instance; 60k is fine. Prefer detail density near the camera and along silhouettes; you can use larger boxes for hidden/underwater/distant fill.
 - Dynamic handles: ≤ ~1,500; group members inside dynamic groups count as dynamic too. Use one dynamic group for a whole moving assembly (ship, train, airship, windmill) instead of dozens of handles.
-- Reflection doubles scene draw cost and shadow map adds a depth pass; both are fine on the M5/metal test machine at 30–60k boxes. Keep `shadow.resolution` 2048 (4096 only if needed).
+- Reflection doubles scene draw cost and shadow map adds a depth pass; both are fine on Apple Silicon and modern GPUs at 30–60k boxes. Keep `shadow.resolution` 2048 (4096 only if needed).
 - Build time should stay under ~2 s; page load under ~3 s.
 
 ## Scene-specific creative direction (read your prompt too!)

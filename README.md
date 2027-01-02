@@ -126,6 +126,147 @@ Every **Voxel Forge / Lumina** world (`fixed-engine` / `studio` runs, including 
 
 ---
 
+## How to Run
+
+Choose **Native macOS / Linux** for maximum WebGL/Metal rendering & MP4 filming speed (and seamless access to desktop/OAuth agent CLIs), or run the single multi-arch OCI container via **Docker / Docker Compose** or **Apple Container** for a reproducible, zero-host-setup environment.
+
+### 1. Native macOS / Linux Setup (Recommended)
+
+**Prerequisites:** Python `3.10+` (`3.12` recommended), `ffmpeg` (for MP4 showcase & comparison video encoding), and Node.js `20+` (for Node-based coding-agent CLIs and JS syntax checks).
+
+```bash
+# Clone the repository
+git clone https://github.com/localarena/polyart-benchmark.git
+cd polyart-benchmark
+
+# Create a virtual environment and install Python dependencies (requirements.txt)
+python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r requirements.txt
+
+# Install Playwright's Chromium binary (needed for verify.py, capture.py, preview.py & film.py)
+.venv/bin/python -m playwright install chromium
+# On Linux, also install OS shared libraries for headless Chromium:
+# .venv/bin/python -m playwright install-deps chromium
+
+# Install ffmpeg (macOS Homebrew or Debian/Ubuntu)
+brew install ffmpeg          # macOS
+# sudo apt-get update && sudo apt-get install -y ffmpeg   # Debian/Ubuntu
+```
+
+**Launch Mission Control:**
+
+```bash
+./start.sh
+# Opens http://127.0.0.1:8765 (plus automatic read-only HTTPS WebXR Gallery on port 8766)
+```
+
+**Common CLI flags & environment variables (`./start.sh` / `tools/arena.py`):**
+
+| Flag | Environment Variable | Default | Purpose |
+|---|---|---|---|
+| `--port <PORT>` | `POLYART_PORT` | `8765` | Mission Control & Gallery HTTP port |
+| `--host <HOST>` | `POLYART_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` in containers) |
+| `--lan` | — | off | Bind Mission Control itself to `0.0.0.0` with auto-generated HTTPS |
+| `--https` | — | off | Serve Mission Control over HTTPS (`--ssl-cert` / `--ssl-key` optional) |
+| `--xr-port <PORT>` | — | `port + 1` (`8766`) | Port for the automatic read-only HTTPS WebXR Gallery sidecar |
+| `--no-xr-server` | — | off | Disable the automatic WebXR HTTPS sidecar |
+| `--no-reload` | `POLYART_NO_RELOAD=1` | auto-reload on | Disable dev file watcher (auto-reload never interrupts active runs) |
+| `--no-open` | `POLYART_NO_OPEN=1` | auto-open on | Suppress launching the default browser on startup |
+| `--demo <N>` | — | off | Immediately launch a simulated `1..24` agent demo stream (combine with `--parallel <K>`) |
+| `--finalize <run-dir>` | — | off | Run post-production (verify, capture, stats, sheet, MP4s) on an existing run and exit |
+| `--pi-models <path>` | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | Custom Pi CLI `models.json` path or agent directory |
+| — | `POLYART_OFFLINE_PRICING=1` | `0` | Skip live pricing fetches (used in offline runs and tests) |
+
+**Connecting coding-agent CLIs:**
+
+`./start.sh` automatically adds `~/.local/bin`, `~/.bun/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and the newest `nvm` Node `bin/` directory to `PATH`, and Mission Control auto-detects any installed CLI on startup:
+
+- **Pi CLI (`pi`):** `npm install -g @mariozechner/pi-coding-agent` — configure local or cloud providers in `~/.pi/agent/models.json` and `~/.pi/agent/auth.json` (or point `PI_CODING_AGENT_DIR` at a custom folder).
+- **Codex CLI (`codex`):** `npm install -g @openai/codex` (uses `OPENAI_API_KEY` or Codex login).
+- **Gemini CLI (`gemini`):** `npm install -g @google/gemini-cli` (uses `GEMINI_API_KEY` / Google login).
+- **Agy CLI (`agy`):** Install Antigravity CLI and ensure `agy` is on `PATH`.
+- **Claude Code (`claude`):** Auto-detected if `claude` is installed on `PATH` (subject to [`LICENSE`](./LICENSE)).
+
+Use the **`⚡ Test`** button in Mission Control's **`Options ▾`** panel to verify any selected provider/model before launching a full run.
+
+---
+
+### 2. Docker & Docker Compose
+
+The repository includes a single multi-arch OCI [`Dockerfile`](./Dockerfile) (`linux/arm64` & `linux/amd64`) built on `python:3.12-slim-bookworm` + Node 22 LTS + `ffmpeg` + `openssl` + `fonts-dejavu-core` + `fonts-liberation` + `tini` + Playwright Chromium + `@mariozechner/pi-coding-agent` (enabled by default; pass `--build-arg INSTALL_PI_CLI=0` to skip, or `--build-arg EXTRA_NPM_PACKAGES="@openai/codex @google/gemini-cli"` to bundle additional CLIs).
+
+**Quick start with Docker Compose:**
+
+```bash
+# Export whichever provider API keys you use, then build & start:
+export OPENAI_API_KEY="..."        # optional
+export GEMINI_API_KEY="..."        # optional
+export OPENROUTER_API_KEY="..."    # optional
+
+docker compose up --build
+# Open http://localhost:8765
+```
+
+[`docker-compose.yml`](./docker-compose.yml) binds Mission Control to localhost (`127.0.0.1:${POLYART_PORT:-8765}:8765`) by default so unauthenticated run-control APIs are never exposed on your LAN, sets `shm_size: "2gb"` (required by headless Chromium), `init: true`, `host.docker.internal:host-gateway`, persists `./runs:/app/runs` and `./comparisons:/app/comparisons`, and forwards common provider API key environment variables (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`). To share your host Pi CLI config, uncomment `- ${PI_AGENT_DIR:-~/.pi/agent}:/root/.pi/agent` in `docker-compose.yml` (add `:ro` if using static API keys / read-only `models.json`).
+
+**Direct `docker build` / `docker run`:**
+
+```bash
+docker build -t polyart-benchmark:local .
+
+docker run --rm \
+  -p 127.0.0.1:8765:8765 \
+  --shm-size=2g \
+  --add-host=host.docker.internal:host-gateway \
+  -v "$(pwd)/runs:/app/runs" \
+  -v "$(pwd)/comparisons:/app/comparisons" \
+  -e OPENAI_API_KEY -e ANTHROPIC_API_KEY -e GEMINI_API_KEY -e OPENROUTER_API_KEY \
+  polyart-benchmark:local
+```
+
+> **LAN / Headset Opt-In:** To expose the **read-only HTTPS WebXR Gallery** sidecar to a Vision Pro / Quest headset on your local Wi-Fi, add `-p 8766:8766` (or uncomment the `8766` port mapping in `docker-compose.yml`). Only bind port `8765` to `0.0.0.0` (`-p 0.0.0.0:8765:8765`) on trusted private networks — Mission Control's run-launch and deletion APIs on port `8765` are unauthenticated and have access to mounted `./runs` and forwarded API keys.
+
+---
+
+### 3. Apple Container (`container` CLI on macOS 26+ / Apple Silicon)
+
+The same OCI [`Dockerfile`](./Dockerfile) runs natively in Apple's lightweight Linux-VM [`container`](https://github.com/apple/container) CLI on Apple Silicon Macs:
+
+```bash
+# Start the Apple Container daemon (if not already running)
+container system start
+
+# Build the image (allocate enough CPU/RAM for Playwright Chromium deps)
+container build -c 4 -m 8G -t polyart-benchmark:local .
+
+# Run Mission Control bound to localhost (http://127.0.0.1:8765)
+container run --rm \
+  -c 4 -m 8G --shm-size 2G \
+  -p 127.0.0.1:8765:8765 \
+  -v "$(pwd)/runs:/app/runs" \
+  -v "$(pwd)/comparisons:/app/comparisons" \
+  -e OPENAI_API_KEY -e ANTHROPIC_API_KEY -e GEMINI_API_KEY -e OPENROUTER_API_KEY \
+  polyart-benchmark:local
+```
+
+Add `-p 8766:8766` to opt in to LAN access for the read-only HTTPS WebXR Gallery sidecar (keep port `8765` on `127.0.0.1` unless you explicitly intend to expose unauthenticated Mission Control APIs on your LAN).
+
+To mount your host Pi CLI config into the container, add `-v "$HOME/.pi/agent:/root/.pi/agent:ro"` when using static API keys or a read-only `models.json`, or omit `:ro` (read-write) if Pi needs to persist OAuth token refreshes or settings updates (per-world agent sessions themselves are stored inside the run directory via `--session-dir`).
+
+---
+
+### 4. Container Feasibility & Real-World Caveats
+
+- **Software WebGL (SwiftShader) vs. Native GPU:** Neither Docker Desktop nor Apple Container exposes Apple Metal / host GPUs to Linux Chromium. `tools/browserlib.py` automatically detects container environments (`POLYART_CONTAINER=1`, `/.dockerenv`, `/run/.containerenv`) and passes `--no-sandbox`, `--disable-setuid-sandbox`, `--disable-dev-shm-usage`, and `--use-gl=angle --use-angle=swiftshader` on Linux (all overridable via `POLYART_CHROMIUM_NO_SANDBOX`, `POLYART_CHROMIUM_DISABLE_DEV_SHM`, and `POLYART_SWIFTSHADER`). Scene verification (`verify.py`) and screenshot captures (`capture.py` / `sheet.py`) pass cleanly with 0 browser errors, while real-time `film.py` MP4 encoding is slower on CPU SwiftShader — keep `--film-jobs 1` or `2` and allocate at least `-c 4 -m 8G` with `2G` `/dev/shm`. For maximum preview FPS and fastest MP4 filming, native macOS Metal remains fastest.
+- **Reaching Local LLM Servers on the Host:** Inside any container, `127.0.0.1` refers to the container itself. To reach a local inference server running on your host (vLLM, Ollama, LM Studio, MLX, etc.), bind the host server to `0.0.0.0` and use:
+  - **Docker:** `http://host.docker.internal:<port>/v1`
+  - **Apple Container:** the vmnet gateway IP (typically `http://192.168.64.1:<port>/v1`; verify with `container network inspect default`)
+- **Coding-Agent CLIs & Authentication:** API-key providers work cleanly via `-e` environment variables. If you mount `~/.pi/agent:/root/.pi/agent` (`:ro` for static keys/`models.json`, or read-write when Pi needs OAuth token refreshes/settings writes; per-world sessions live under the run's `--session-dir`), replace any `127.0.0.1` `baseUrl` in `models.json` with the host gateway address (or mount a container-specific directory via `PI_AGENT_DIR`). Desktop/OAuth or macOS Keychain-backed CLIs (such as `agy`) are best run natively on the host.
+- **Secret Hygiene in Builds:** [`.dockerignore`](./.dockerignore) automatically excludes `runs/`, `.captures/`, `.venv/`, `.git/`, `comparisons/`, `traces/`, `custom-prompts.json`, `.env*`, `.pi/`, `models.json`, `models-store.json`, `auth.json`, and TLS keys/certs (`*.pem`, `*.key`, `*.crt`) recursively (including under `examples/`) so local credentials and artifacts are never baked into container images.
+
+---
+
 ## Quick Start — Prepare & Run Any Size Benchmark
 
 1. Prepare a fresh benchmark run (default: **all 24 worlds, 4 concurrent creations**):
@@ -222,9 +363,16 @@ Every **Voxel Forge / Lumina** world (`fixed-engine` / `studio` runs, including 
 
 ```text
 .
-├── README.md                       # Benchmark overview & quick start
+├── README.md                       # Benchmark overview, how-to-run guide & quick start
 ├── AGENTS.md                       # Autonomous agent instructions & deliverables spec
+├── CONTRIBUTING.md                 # Guide for contributing & opening PRs with coding agents
 ├── LICENSE                         # MIT + NO CLAUDE License (MITNC-1.0)
+├── requirements.txt                # Runtime Python dependencies (Playwright, Pillow, NumPy, tiktoken)
+├── Dockerfile                      # Single multi-arch OCI image for Docker & Apple Container
+├── docker-compose.yml              # Docker Compose stack with 2 GB /dev/shm & host LLM networking
+├── .dockerignore                   # Keeps local runs, captures, .venv & credentials out of images
+├── .github/
+│   └── PULL_REQUEST_TEMPLATE.md    # PR checklist matching CONTRIBUTING.md verification gates
 ├── worlds.json                     # Canonical 24-world art catalog, 24 SimCity 2000 cities, 24 Poly-Graphic scenarios (24 unique styles), 24-style All-Styles Mix & animation scenarios
 ├── start.sh                        # One-command Mission Control launcher (auto-reload & CLI PATH setup)
 ├── index.html                      # Interactive multi-run gallery (date-desc, task tags & filter) & split-screen / blind A-B comparator
@@ -279,6 +427,12 @@ Every **Voxel Forge / Lumina** world (`fixed-engine` / `studio` runs, including 
     ├── index.html                  # Generated: standalone single-file voxel world
     └── showcase.mp4                # Generated: 12–16s X-ready feature showcase
 ```
+
+---
+
+## Contributing
+
+Pull requests — whether human-authored or created with coding agents (**Pi**, **Codex**, **Agy**, **Gemini CLI**, etc.) — are welcome! Read **[`CONTRIBUTING.md`](./CONTRIBUTING.md)** for the branching workflow, agent scoping/prompting tips, artifact hygiene rules, required local verification gates (`test_benchmark_v2.py`, `node --check`, Playwright zero-error checks), and release tagging checklist, and use [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md) when opening a PR.
 
 ---
 

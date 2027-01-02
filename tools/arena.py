@@ -7801,10 +7801,21 @@ def start_xr_sidecar(hub, port=8766, host="0.0.0.0", ssl_cert=None, ssl_key=None
     return xr_server, thread
 
 
-def main():
+def _env_truthy(name, env=None):
+    src = os.environ if env is None else env
+    return str(src.get(name) or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def build_arg_parser(env=None):
+    src = os.environ if env is None else env
+    default_host = str(src.get("POLYART_HOST") or "127.0.0.1").strip() or "127.0.0.1"
+    try:
+        default_port = int(src.get("POLYART_PORT") or 8765)
+    except (TypeError, ValueError):
+        default_port = 8765
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--host", default=default_host, help="Bind address (or set POLYART_HOST; default: 127.0.0.1)")
+    ap.add_argument("--port", type=int, default=default_port, help="HTTP port (or set POLYART_PORT; default: 8765)")
     ap.add_argument("--https", action="store_true", help="Serve Mission Control itself over HTTPS (auto-generates local dev TLS cert)")
     ap.add_argument("--lan", action="store_true", help="Bind Mission Control itself to 0.0.0.0 with HTTPS")
     ap.add_argument("--xr-port", type=int, default=None, help="Port for the automatic read-only HTTPS WebXR Gallery sidecar on 0.0.0.0 (defaults to port + 1, e.g. 8766)")
@@ -7812,13 +7823,33 @@ def main():
     ap.add_argument("--ssl-cert", default=None, help="Path to custom TLS certificate PEM (implies --https)")
     ap.add_argument("--ssl-key", default=None, help="Path to custom TLS private key PEM (implies --https)")
     ap.add_argument("--open", action="store_true", help="Open browser automatically")
+    ap.add_argument("--no-open", action="store_true", help="Do not open a browser automatically (or set POLYART_NO_OPEN=1)")
     ap.add_argument("--demo", type=int, default=0, help=f"Auto-start a demo stream with N agents (1..{MAX_AGENTS})")
     ap.add_argument("--parallel", type=int, default=0, help=f"Max concurrent agents for --demo (1..{MAX_AGENTS}; defaults to {DEFAULT_PARALLEL})")
     ap.add_argument("--pi-models", default=None, help="Explicit path to Pi models.json (defaults to ~/.pi/agent/models.json)")
     ap.add_argument("--finalize", default=None, help="Run post-production (build, verify, capture, stats, sheet, MP4s) on an existing run directory and exit")
     ap.add_argument("--film-jobs", type=int, default=2, help="Parallel Chromium/ffmpeg workers for showcase MP4 rendering (max 2)")
     ap.add_argument("--reload", action="store_true", help="Auto-restart server when tools/*.py or worlds.json change (defers while runs are active)")
-    ap.add_argument("--no-reload", action="store_true", help="Disable auto-reload even when --reload is set")
+    ap.add_argument("--no-reload", action="store_true", help="Disable auto-reload even when --reload is set (or set POLYART_NO_RELOAD=1)")
+    return ap
+
+
+def resolve_launch_options(args, env=None):
+    use_https = bool(args.https or args.lan or (args.ssl_cert and args.ssl_key))
+    host = "0.0.0.0" if (args.lan and args.host == "127.0.0.1") else args.host
+    want_reload = bool(args.reload and not args.no_reload and not _env_truthy("POLYART_NO_RELOAD", env=env))
+    want_open = bool(args.open and not args.no_open and not _env_truthy("POLYART_NO_OPEN", env=env))
+    return {
+        "host": host,
+        "port": args.port,
+        "use_https": use_https,
+        "want_reload": want_reload,
+        "want_open": want_open,
+    }
+
+
+def main():
+    ap = build_arg_parser()
     args = ap.parse_args()
 
     if args.finalize:
@@ -7827,9 +7858,10 @@ def main():
         print(json.dumps(pp, indent=2), flush=True)
         sys.exit(0 if pp.get("status") == "done" else 1)
 
-    use_https = bool(args.https or args.lan or (args.ssl_cert and args.ssl_key))
-    host = "0.0.0.0" if (args.lan and args.host == "127.0.0.1") else args.host
-    if args.reload and not args.no_reload and os.environ.get("VOXEL_ARENA_RELOAD_CHILD") != "1":
+    launch = resolve_launch_options(args)
+    use_https = launch["use_https"]
+    host = launch["host"]
+    if launch["want_reload"] and os.environ.get("VOXEL_ARENA_RELOAD_CHILD") != "1":
         sys.exit(run_with_reloader(sys.argv[1:], host=host, port=args.port, use_https=use_https))
 
     server, hub = start_server(
@@ -7840,7 +7872,7 @@ def main():
         ssl_cert=args.ssl_cert,
         ssl_key=args.ssl_key,
     )
-    if os.environ.get("VOXEL_ARENA_RELOAD_CHILD") == "1" or (args.reload and not args.no_reload):
+    if os.environ.get("VOXEL_ARENA_RELOAD_CHILD") == "1" or launch["want_reload"]:
         hub.start_ui_watcher()
     xr_server = None
     if not args.no_xr_server and not server.xr_info.get("ready_for_headset"):
@@ -7869,7 +7901,7 @@ def main():
         n = max(1, min(MAX_AGENTS, args.demo))
         par = max(1, min(n, args.parallel)) if args.parallel else min(DEFAULT_PARALLEL, n)
         hub.start_run({"count": n, "parallel": par, "backend": "demo", "mode": "fixed-engine", "model": f"Demo {par}x Parallel Cluster"})
-    if args.open:
+    if launch["want_open"]:
         webbrowser.open(url)
 
     shutdown_started = threading.Event()

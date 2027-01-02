@@ -11,6 +11,7 @@ __pycache__/
 */index.html
 */showcase.mp4
 contact-sheet.png
+contact-sheet.gif
 highlight-reel.mp4
 teaser.mp4
 benchmark-stats.json
@@ -26,3 +27,24 @@ releases/
 # Committed playable examples (override root generated-output ignores)
 !examples/
 !examples/**
+
+# Local secrets, provider configs, and dev TLS certs (kept AFTER !examples/** so
+# secrets anywhere in the tree — including under examples/ — are always ignored)
+.env
+.env.*
+**/.env
+**/.env.*
+.pi/
+**/.pi/
+models.json
+**/models.json
+models-store.json
+**/models-store.json
+auth.json
+**/auth.json
+*.pem
+**/*.pem
+*.key
+**/*.key
+*.crt
+**/*.crt

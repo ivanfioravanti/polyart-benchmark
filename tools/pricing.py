@@ -62,17 +62,15 @@ _PROVIDER_TO_OR_VENDOR = {
 }
 
 _LOCAL_PREFIXES = (
-    "ddalcu/",
     "mlx-community/",
     "meta-models/",
     "huggingface/",
-    "mtplx-",
 )
 
 _QUANT_SUFFIX_RE = re.compile(
     r"(?:-(?:nvfp4|fp8|fp4|bf16|fp16|int8|int4|q4|q6|q8|8bit|4bit|6bit"
     r"|mlx(?:-8bit|-4bit|-serve(?:-lossless)?)?|oq6e(?:-mtp)?|lossless"
-    r"|weightless|macmini|optimized-quality))+$",
+    r"|weightless|optimized-quality))+$",
     re.I,
 )
 

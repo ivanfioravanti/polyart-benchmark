@@ -1,0 +1,46 @@
+services:
+  polyart:
+    build:
+      context: .
+      args:
+        INSTALL_PI_CLI: "${INSTALL_PI_CLI:-1}"
+        EXTRA_NPM_PACKAGES: "${EXTRA_NPM_PACKAGES:-}"
+    image: polyart-benchmark:local
+    ports:
+      # Bind Mission Control to localhost by default (its run-control APIs are unauthenticated).
+      # To expose Mission Control to your LAN intentionally, bind 0.0.0.0:${POLYART_PORT:-8765}:8765.
+      - "127.0.0.1:${POLYART_PORT:-8765}:8765"
+      # Optional: expose the read-only HTTPS WebXR Gallery sidecar to LAN headsets (Vision Pro / Quest)
+      # - "${POLYART_XR_PORT:-8766}:8766"
+    # Headless Chromium (Playwright verification & MP4 filming) needs >64MB /dev/shm
+    shm_size: "2gb"
+    init: true
+    # Allow container agents to reach local LLM servers running on the host via
+    # http://host.docker.internal:<port>/v1 (works on macOS, Windows, and Linux)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./runs:/app/runs
+      - ./comparisons:/app/comparisons
+      # Optional: mount your local Pi agent directory (models.json / auth.json).
+      # Note: if models.json uses http://127.0.0.1:<port>/v1 for a host LLM, change it
+      # to http://host.docker.internal:<port>/v1 (Docker) or mount a container-specific copy.
+      # - ${PI_AGENT_DIR:-~/.pi/agent}:/root/.pi/agent
+    environment:
+      - POLYART_HOST=0.0.0.0
+      - POLYART_PORT=8765
+      - POLYART_NO_OPEN=1
+      - POLYART_NO_RELOAD=1
+      - POLYART_OFFLINE_PRICING=${POLYART_OFFLINE_PRICING:-0}
+      - PI_CODING_AGENT_DIR=${PI_CODING_AGENT_DIR:-/root/.pi/agent}
+      # Forward provider API keys when present in the host shell (omitted if unset)
+      - ANTHROPIC_API_KEY
+      - OPENAI_API_KEY
+      - GEMINI_API_KEY
+      - GOOGLE_API_KEY
+      - OPENROUTER_API_KEY
+      - DEEPSEEK_API_KEY
+      - XAI_API_KEY
+      - MISTRAL_API_KEY
+      - GROQ_API_KEY
+    restart: unless-stopped
